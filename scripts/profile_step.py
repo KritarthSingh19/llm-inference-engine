@@ -92,6 +92,11 @@ def main() -> None:
         for _ in range(args.profile_steps):
             timed_step()
     ka = prof.key_averages()
+
+    def gpu_us(e) -> float:  # attribute was renamed cuda -> device in recent torch
+        v = getattr(e, "self_device_time_total", None)
+        return v if v is not None else e.self_cuda_time_total
+
     launches = sum(e.count for e in ka if e.key in ("cudaLaunchKernel", "cuLaunchKernel", "cudaLaunchKernelExC"))
     top = sorted(ka, key=lambda e: e.self_cpu_time_total, reverse=True)[:12]
 
@@ -100,8 +105,10 @@ def main() -> None:
         print(f"  {k:9s} {med[k]:8.2f}")
     print(f"  GPU busy during forward: {100 * med['gpu'] / med['forward']:.0f}%")
     print(f"  kernel launches per step: {launches / args.profile_steps:.0f}")
-    print("\nTop ops by CPU self time (profiled steps):")
-    print(ka.table(sort_by="self_cpu_time_total", row_limit=12))
+    print("\nTop ops by GPU self time (profiled steps) - where the GPU actually spends the step:")
+    print(ka.table(sort_by="self_cuda_time_total", row_limit=15))
+    print("\nTop ops by CPU self time (profiled steps) - matters once the GPU stops being the bottleneck:")
+    print(ka.table(sort_by="self_cpu_time_total", row_limit=8))
 
     payload = {
         "benchmark": "profile_step", "dev_only": False, "git_commit": git_commit(),
@@ -111,6 +118,9 @@ def main() -> None:
         "kernel_launches_per_step": round(launches / args.profile_steps),
         "top_cpu_ops": [{"op": e.key, "count": e.count, "self_cpu_ms": round(e.self_cpu_time_total / 1000, 3)}
                         for e in top],
+        "top_gpu_ops": [{"op": e.key, "count": e.count,
+                         "self_cuda_ms_per_step": round(gpu_us(e) / 1000 / args.profile_steps, 3)}
+                        for e in sorted(ka, key=gpu_us, reverse=True)[:15]],
     }
     print(f"wrote {write_result(f'profile_step_b{args.batch}', payload)}")
 
