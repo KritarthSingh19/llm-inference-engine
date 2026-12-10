@@ -14,7 +14,7 @@ Example (on the GTX 1650 laptop):
     python -m benchmarks.baseline_hf --model Qwen/Qwen2.5-0.5B-Instruct --mode static --batch-size 8
 
 Writes results/baseline_hf_<mode>_<timestamp>.json. Runs on MPS/CPU are tagged
-"dev_only": true and must never be quoted as results.
+"dev_only": true and go to results/dev/ (git-ignored); they must never be quoted.
 """
 from __future__ import annotations
 
@@ -84,7 +84,7 @@ def main() -> None:
     print(f"device={device} dtype={dtype} mode={args.mode} batch={batch}")
 
     cfg = AutoConfig.from_pretrained(args.model)
-    model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=dtype).to(device).eval()
+    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype).to(device).eval()
     # SDPA is the fastest attention HF offers on Turing (no FlashAttention-2 on sm_75).
     print(f"attn_implementation={getattr(model.config, '_attn_implementation', 'unknown')}")
     pad_id = cfg.pad_token_id if cfg.pad_token_id is not None else (cfg.eos_token_id or 0)
@@ -135,7 +135,7 @@ def main() -> None:
             "latency_p95_s": round(percentile(latencies, 95), 3),
         },
     }
-    path = write_result(f"baseline_hf_{args.mode}", result)
+    path = write_result(f"baseline_hf_{args.mode}", result, dev_only=result["dev_only"])
     print(f"{result['metrics']}\nwrote {path}")
     if result["dev_only"]:
         print("NOTE: not a CUDA run -> dev_only=true, do not report these numbers.")

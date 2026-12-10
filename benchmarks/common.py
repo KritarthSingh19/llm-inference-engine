@@ -85,10 +85,12 @@ def percentile(xs: List[float], q: float) -> float:
     return s[f] + (s[c] - s[f]) * (k - f)
 
 
-def write_result(name: str, payload: Dict[str, Any]) -> Path:
-    RESULTS_DIR.mkdir(exist_ok=True)
+def write_result(name: str, payload: Dict[str, Any], dev_only: bool = False) -> Path:
+    """Reportable (CUDA) runs go to results/; dev-only runs to results/dev/ (git-ignored)."""
+    out_dir = RESULTS_DIR / "dev" if dev_only else RESULTS_DIR
+    out_dir.mkdir(parents=True, exist_ok=True)
     stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    path = RESULTS_DIR / f"{name}_{stamp}.json"
+    path = out_dir / f"{name}_{stamp}.json"
     path.write_text(json.dumps(payload, indent=2))
     return path
 
