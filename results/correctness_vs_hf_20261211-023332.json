@@ -1,0 +1,56 @@
+{
+  "benchmark": "correctness_vs_hf",
+  "dev_only": false,
+  "git_commit": "3ca7d34",
+  "env": {
+    "python": "3.12.10",
+    "os": "Windows 11",
+    "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "torch": "2.14.1+cu126",
+    "torch_cuda": "12.6",
+    "transformers": "5.27.0",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce GTX 1650",
+    "gpu_mem_gib": 4.0,
+    "compute_capability": "7.5"
+  },
+  "config": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "device": "auto",
+    "dtype": "torch.float16",
+    "new_tokens": 32,
+    "generation": {
+      "do_sample": false,
+      "repetition_penalty": 1.0,
+      "replaced_checkpoint_repetition_penalty": 1.1
+    }
+  },
+  "results": [
+    {
+      "prompt": "The capital of France is",
+      "max_abs_logit_diff": 0.039062,
+      "argmax_agree_frac": 1.0,
+      "greedy_identical": true,
+      "first_divergent_token": null,
+      "ours_text": " Paris. It is the largest city in Europe and the third largest city in the world. It is located in the south of France, on the banks of the"
+    },
+    {
+      "prompt": "def fibonacci(n):",
+      "max_abs_logit_diff": 0.037109,
+      "argmax_agree_frac": 1.0,
+      "greedy_identical": true,
+      "first_divergent_token": null,
+      "ours_text": " \n    if n <= 1: \n        return n \n    else: \n        return(fibonacci(n-1) + fibonacci(n-2))"
+    },
+    {
+      "prompt": "Explain continuous batching in one sentence:",
+      "max_abs_logit_diff": 0.046875,
+      "argmax_agree_frac": 1.0,
+      "greedy_identical": true,
+      "first_divergent_token": null,
+      "ours_text": " Continuous batching is a method of batching data in a database system where data is continuously added to a database table, and the batch size is determined by the system's"
+    }
+  ],
+  "all_greedy_identical": true,
+  "paged_batched_equals_contiguous": true
+}
