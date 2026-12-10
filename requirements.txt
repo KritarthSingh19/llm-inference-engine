@@ -1,0 +1,10 @@
+# Install torch separately with the right CUDA build on the Windows box, e.g.:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu121
+torch>=2.2
+transformers>=4.43
+accelerate>=0.30
+fastapi>=0.110
+uvicorn>=0.29
+httpx>=0.27
+numpy>=1.26
+pytest>=8.0
