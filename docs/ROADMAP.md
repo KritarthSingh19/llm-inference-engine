@@ -69,5 +69,10 @@ Hardware constraints to remember:
   Like-for-like: at 8 concurrent 1.47x throughput, p95 -39%; at 32 concurrent 1.34x throughput, p95 -31%.
   Files: HF b8 results/baseline_hf_static_20261211-031937.json, HF b32 results/baseline_hf_static_20261211-032025.json, engine 8 results/engine_20261211-032132.json, engine 32 results/engine_20261211-032213.json.
   Step time: ~44 ms at 8 seqs, ~66 ms at 32 seqs (was ~98 / ~193 ms in fp16).
-- [ ] Re-profile in fp32 (scripts/profile_step.py needs a --dtype flag) to find the next bottleneck
+- [x] fp32 profile at 32 seqs (results/profile_step_b32_20261211-033552.json): 57.5 ms/step = matmuls ~28 ms + **decode attention ~21 ms** (fused SDPA `fmha_cutlassF` 0.89 ms/layer for 1 query token; it tiles queries by 64).
+- [x] Decode attention rewritten as GQA-grouped batched matmuls (the 7 query heads sharing a KV head become 7 rows). Exact: fp32 GPU logits = HF, paged = contiguous (results/correctness_vs_hf_20261211-034325.json).
+  Step 57.5 -> 40.5 ms (results/profile_step_b32_20261211-034343.json). Engine 32 concurrent: **420.4 tok/s**, 20.7 s, p50/p95 12.0/18.5 s (results/engine_20261211-034600.json), was 320.7.
+  vs HF static b32 fp32 (239.2 tok/s, p95 36.4 s): **1.76x throughput, p95 -49%**.
+  Now: matmuls 74% of GPU time (~27 ms); K/V permute->contiguous copies ~2.7 ms; CPU work per step (~45 ms incl. ~16 ms kernel launching) is about equal to GPU time -> CPU is the next bottleneck (CUDA graphs).
+- [ ] Rerun engine at 8 concurrent in fp32 with the new attention
 - [ ] Optional: TinyLlama-1.1B baseline (download on Windows, not Mac - see scripts/fix_hf_cache_links.py)
