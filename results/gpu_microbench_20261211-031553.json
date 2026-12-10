@@ -1,0 +1,104 @@
+{
+  "benchmark": "gpu_microbench",
+  "dev_only": false,
+  "git_commit": "b1d6984-dirty",
+  "env": {
+    "python": "3.12.10",
+    "os": "Windows 11",
+    "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "torch": "2.14.1+cu126",
+    "torch_cuda": "12.6",
+    "transformers": "5.27.0",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce GTX 1650",
+    "gpu_mem_gib": 4.0,
+    "compute_capability": "7.5"
+  },
+  "matmul": [
+    {
+      "shape": "q_proj      32x896x896",
+      "dtype": "float16",
+      "ms": 0.2119,
+      "tflops": 0.242,
+      "weight_gbs": 7.6
+    },
+    {
+      "shape": "q_proj      32x896x896",
+      "dtype": "float32",
+      "ms": 0.0535,
+      "tflops": 0.96,
+      "weight_gbs": 60.0
+    },
+    {
+      "shape": "gate/up     32x896x4864",
+      "dtype": "float16",
+      "ms": 1.0902,
+      "tflops": 0.256,
+      "weight_gbs": 8.0
+    },
+    {
+      "shape": "gate/up     32x896x4864",
+      "dtype": "float32",
+      "ms": 0.2943,
+      "tflops": 0.948,
+      "weight_gbs": 59.2
+    },
+    {
+      "shape": "down        32x4864x896",
+      "dtype": "float16",
+      "ms": 1.046,
+      "tflops": 0.267,
+      "weight_gbs": 8.3
+    },
+    {
+      "shape": "down        32x4864x896",
+      "dtype": "float32",
+      "ms": 0.3134,
+      "tflops": 0.89,
+      "weight_gbs": 55.6
+    },
+    {
+      "shape": "lm_head     32x896x151936",
+      "dtype": "float16",
+      "ms": 25.3034,
+      "tflops": 0.344,
+      "weight_gbs": 10.8
+    },
+    {
+      "shape": "lm_head     32x896x151936",
+      "dtype": "float32",
+      "ms": 5.8819,
+      "tflops": 1.481,
+      "weight_gbs": 92.6
+    },
+    {
+      "shape": "gate/up      8x896x4864",
+      "dtype": "float16",
+      "ms": 0.4547,
+      "tflops": 0.153,
+      "weight_gbs": 19.2
+    },
+    {
+      "shape": "gate/up      8x896x4864",
+      "dtype": "float32",
+      "ms": 0.2641,
+      "tflops": 0.264,
+      "weight_gbs": 66.0
+    },
+    {
+      "shape": "square    4096x4096x4096",
+      "dtype": "float16",
+      "ms": 399.8949,
+      "tflops": 0.344,
+      "weight_gbs": 0.1
+    },
+    {
+      "shape": "square    4096x4096x4096",
+      "dtype": "float32",
+      "ms": 84.8368,
+      "tflops": 1.62,
+      "weight_gbs": 0.8
+    }
+  ],
+  "copy_bandwidth_gbs": 173.1
+}
