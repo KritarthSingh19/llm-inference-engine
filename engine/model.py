@@ -11,7 +11,7 @@ Two cache paths share the same weights and math:
   * forward(ids, ContiguousKVCache)  - week 3, rectangular batch, reference.
   * forward_paged(PagedBatch, pool)  - week 4, packed variable-length batch over
     a paged KV pool (see engine/paged.py). Attention is a plain PyTorch gather +
-    SDPA: one padded call for all decode sequences, one call per prefill.
+    batched matmul attention for all decode sequences, one SDPA call per prefill.
 
 Supported: Qwen2 / Qwen2.5 (q/k/v bias, tied embeddings), Llama / TinyLlama.
 Not supported (raises): rope_scaling, sliding-window attention.
@@ -190,15 +190,23 @@ class Attention(nn.Module):
         scale = 1.0 / math.sqrt(d)
         gqa = kv != h  # SDPA shares each KV head across h // kv query heads, no copy
 
-        # 2a) all decode sequences together: one gather + one SDPA per layer.
+        # 2a) all decode sequences together, as plain batched matmuls.
+        #     The g = h // kv query heads that share one KV head become g query
+        #     ROWS, so each K/V head is read once for all of them. (A fused SDPA
+        #     kernel tiles queries in blocks of 64; with 1 query token per head it
+        #     wasted ~63/64 of each tile: 0.89 ms/layer on the GTX 1650 vs ~0.1 ms
+        #     of memory traffic - see results/profile_step_b32_20261211-033552.json.)
         #     Keys are padded to the longest context; decode_mask hides the padding.
         if batch.decode_rows is not None:
-            qd = q[batch.decode_rows].unsqueeze(2)                        # [B, h, 1, d]
-            kd = k_pool[batch.decode_slots].permute(0, 2, 1, 3)           # [B, kv, ctx, d]
-            vd = v_pool[batch.decode_slots].permute(0, 2, 1, 3)
-            od = F.scaled_dot_product_attention(qd, kd, vd, attn_mask=batch.decode_mask,
-                                                scale=scale, enable_gqa=gqa)
-            out[batch.decode_rows] = od.squeeze(2)
+            B, g = batch.decode_rows.numel(), h // kv
+            qd = q[batch.decode_rows].view(B, kv, g, d)          # heads j*g..j*g+g-1 share KV head j
+            kd = k_pool[batch.decode_slots].permute(0, 2, 3, 1)  # [B, kv, d, ctx]
+            vd = v_pool[batch.decode_slots].permute(0, 2, 1, 3)  # [B, kv, ctx, d]
+            scores = torch.matmul(qd, kd).float() * scale        # [B, kv, g, ctx], softmax in fp32
+            scores = scores.masked_fill(~batch.decode_mask, float("-inf"))
+            probs = scores.softmax(dim=-1).to(vd.dtype)
+            od = torch.matmul(probs, vd)                         # [B, kv, g, d]
+            out[batch.decode_rows] = od.reshape(B, h, d)
 
         # 2b) prefill sequences (few per step): one causal SDPA each
         for s in batch.prefill_seqs:
