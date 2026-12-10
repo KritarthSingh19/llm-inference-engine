@@ -35,6 +35,18 @@ Hardware constraints to remember:
 - [x] Week 3: own Qwen2/Llama forward. Mac fp32: logits identical to HF (max diff 0). GTX 1650 fp16: greedy identical on 3 prompts, max |dlogit| <= 0.047 (results/correctness_vs_hf_20261210-153116.json).
   Lesson: Qwen2.5-Instruct's generation_config has repetition_penalty=1.1, which HF generate() applies even with do_sample=False; all HF calls force plain greedy.
 - [x] Week 4 (Mac, fp32): paged KV pool + packed ragged batches (`engine/paged.py`, `Transformer.forward_paged`). 41 tests pass; real Qwen2.5-0.5B, 3 prompts of different lengths decoded together through the paged cache = identical to contiguous (2026-12-10).
-- [ ] Week 4 on GTX 1650: `verify_against_hf.py` paged check in fp16
-- [ ] Week 5: engine loop = scheduler + paged runner (continuous batching) on the week-2 workload
+- [x] Week 4 on GTX 1650: fp16 paged batched == contiguous on 3 prompts (results/correctness_vs_hf_20261211-023332.json)
+- [x] Week 5 first result, same 64-request workload (8,698 useful tokens), GTX 1650 fp16, 2026-12-11:
+
+| System | Max concurrent | Wall (s) | Output tok/s | p50 / p95 latency (s) | Wasted compute | Steps |
+|---|---|---|---|---|---|---|
+| HF static | 8 | 160.1 | 54.3 | 88.3 / 160.1 | 42.2% | - |
+| **Engine** (paged + continuous) | 8 | 121.0 | 71.9 | 63.2 / 111.3 | 0% | 1,221 |
+| HF static | 32 | 110.6 | 78.7 | 82.3 / 110.6 | 45.6% | - |
+| **Engine** (paged + continuous) | 32 | 86.2 | 100.9 | 63.8 / 82.4 | 0% | 411 |
+
+  Files: results/engine_20261211-023548.json (8), results/engine_20261211-023729.json (32), results/baseline_hf_static_20261211-024244.json (HF b32).
+  Same concurrency: at 8, 1.32x throughput and p95 -30% vs HF static; at 32, 1.28x throughput and p95 -25%. Engine wastes 0% vs HF's 42-46%.
+  Bottleneck: ~99 ms/step at 8 seqs, ~210 ms/step at 32 seqs -> per-sequence Python attention loop + per-step CPU batch building dominate, not the GPU.
+- [ ] Week 5b: batched decode attention (one gather + SDPA for all decode seqs), cut per-step CPU work; re-measure
 - [ ] Optional: TinyLlama-1.1B baseline (download on Windows, not Mac - see scripts/fix_hf_cache_links.py)
