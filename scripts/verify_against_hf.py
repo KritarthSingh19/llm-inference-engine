@@ -18,7 +18,7 @@ import torch  # noqa: E402
 from transformers import AutoModelForCausalLM, AutoTokenizer  # noqa: E402
 
 from benchmarks.common import environment, force_plain_greedy, git_commit, pick_device, pick_dtype, write_result  # noqa: E402
-from engine.model import from_hf_model, greedy_generate  # noqa: E402
+from engine.model import from_hf_model, greedy_generate, paged_greedy_generate  # noqa: E402
 
 PROMPTS = [
     "The capital of France is",
@@ -45,6 +45,7 @@ def main() -> None:
     ours = from_hf_model(hf, dtype=dtype, device=device)
 
     rows = []
+    contiguous_outputs = []
     for prompt in PROMPTS:
         ids = tok(prompt, return_tensors="pt").input_ids.to(device)
         with torch.inference_mode():
@@ -54,6 +55,7 @@ def main() -> None:
                                   max_new_tokens=args.new_tokens, min_new_tokens=args.new_tokens,
                                   pad_token_id=tok.eos_token_id)[:, ids.shape[1]:]
         our_gen = greedy_generate(ours, ids, args.new_tokens)
+        contiguous_outputs.append(our_gen[0].tolist())
         same = torch.equal(ref_gen.cpu(), our_gen.cpu())
         first_diff = None
         if not same:
@@ -72,6 +74,14 @@ def main() -> None:
         if not same:
             print(f"     HF  : {tok.decode(ref_gen[0])!r}\n     ours: {row['ours_text']!r}")
 
+    # Week 4: all prompts (different lengths) decoded TOGETHER through the paged KV
+    # cache must give exactly what each gave alone through the contiguous cache.
+    prompt_ids = [tok(p).input_ids for p in PROMPTS]
+    paged = paged_greedy_generate(ours, prompt_ids, args.new_tokens, block_size=16)
+    paged_same = [a == b for a, b in zip(paged, contiguous_outputs)]
+    for prompt, same in zip(PROMPTS, paged_same):
+        print(f"{'OK ' if same else 'DIFF'} paged(batched) == contiguous  {prompt!r}")
+
     payload = {
         "benchmark": "correctness_vs_hf",
         "dev_only": device.type != "cuda",
@@ -80,9 +90,11 @@ def main() -> None:
         "config": {**vars(args), "dtype": str(dtype), "generation": gen_cfg},
         "results": rows,
         "all_greedy_identical": all(r["greedy_identical"] for r in rows),
+        "paged_batched_equals_contiguous": all(paged_same),
     }
     path = write_result("correctness_vs_hf", payload, dev_only=payload["dev_only"])
-    print(f"all greedy identical: {payload['all_greedy_identical']}\nwrote {path}")
+    print(f"all greedy identical: {payload['all_greedy_identical']}")
+    print(f"paged batched == contiguous: {payload['paged_batched_equals_contiguous']}\nwrote {path}")
 
 
 if __name__ == "__main__":

@@ -22,8 +22,19 @@ Hardware constraints to remember:
 | 8 | Ablations (block size, max batch, INT8 on/off), plots from JSON, README, resume bullets | every number in README traceable to a results file |
 
 ## Status
-- [x] Week 1 code: allocator + scheduler + 20 unit tests passing (2026-12-10, Linux, Python 3.10)
-- [ ] Week 1: `check_env.py` run on the GTX 1650
-- [ ] Week 2: baseline JSONs
-- [x] Week 3 correctness (Mac, dev): own Qwen2/Llama forward matches HF — fp32 max|dlogit| = 0, greedy identical on 3 prompts; fp16 greedy identical (2026-12-10). Lesson: HF generate() applied the checkpoint's repetition_penalty=1.1 even with do_sample=False; all HF calls now force plain greedy.
-- [ ] Week 3: rerun `scripts/verify_against_hf.py` on the GTX 1650 (reportable JSON)
+- [x] Week 1: allocator + scheduler, tests passing on Mac and Windows. GTX 1650 env: torch 2.14.1+cu126, sm_75, 3.22/4.00 GiB VRAM free.
+- [x] Week 2: HF generate() baseline, Qwen2.5-0.5B-Instruct fp16, plain greedy, 64 requests, prompt 128 tokens, output 16-256 (seed 0), 8,698 useful tokens (2026-12-10):
+
+| Mode | Wall (s) | Output tok/s | p50 / p95 latency (s) | Wasted compute |
+|---|---|---|---|---|
+| sequential (b1) | 404.5 | 21.5 | 219.5 / 382.7 | 0% |
+| static b4 | 240.1 | 36.2 | 132.4 / 237.9 | 36.8% |
+| static b8 | 160.1 | 54.3 | 88.3 / 160.1 | 42.2% |
+
+  Files: results/baseline_hf_sequential_20261210-154348.json, results/baseline_hf_static_20261210-154831.json (b4), results/baseline_hf_static_20261210-153604.json (b8). results/baseline_hf_sequential_20261210-153308.json is a 16-request run and is not comparable.
+- [x] Week 3: own Qwen2/Llama forward. Mac fp32: logits identical to HF (max diff 0). GTX 1650 fp16: greedy identical on 3 prompts, max |dlogit| <= 0.047 (results/correctness_vs_hf_20261210-153116.json).
+  Lesson: Qwen2.5-Instruct's generation_config has repetition_penalty=1.1, which HF generate() applies even with do_sample=False; all HF calls force plain greedy.
+- [x] Week 4 (Mac, fp32): paged KV pool + packed ragged batches (`engine/paged.py`, `Transformer.forward_paged`). 41 tests pass; real Qwen2.5-0.5B, 3 prompts of different lengths decoded together through the paged cache = identical to contiguous (2026-12-10).
+- [ ] Week 4 on GTX 1650: `verify_against_hf.py` paged check in fp16
+- [ ] Week 5: engine loop = scheduler + paged runner (continuous batching) on the week-2 workload
+- [ ] Optional: TinyLlama-1.1B baseline (download on Windows, not Mac - see scripts/fix_hf_cache_links.py)

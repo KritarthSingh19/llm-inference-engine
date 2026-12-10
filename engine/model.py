@@ -7,8 +7,11 @@ HF's model hides that. This file is the smallest faithful re-implementation:
   embed -> [RMSNorm -> attention(RoPE, GQA) -> +res -> RMSNorm -> SwiGLU MLP -> +res] x L
         -> RMSNorm -> lm_head
 
-Week 3 uses a simple *contiguous* KV cache (one buffer per sequence slot).
-Week 4 swaps it for the paged cache without touching the math below.
+Two cache paths share the same weights and math:
+  * forward(ids, ContiguousKVCache)  - week 3, rectangular batch, reference.
+  * forward_paged(PagedBatch, pool)  - week 4, packed variable-length batch over
+    a paged KV pool (see engine/paged.py). Attention is a plain PyTorch gather +
+    SDPA per sequence: correct first, fast later.
 
 Supported: Qwen2 / Qwen2.5 (q/k/v bias, tied embeddings), Llama / TinyLlama.
 Not supported (raises): rope_scaling, sliding-window attention.
@@ -17,7 +20,9 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Dict, Optional
+from typing import Dict, List, Optional
+
+from engine.paged import PagedBatch, PagedKVPool, build_batch
 
 import torch
 import torch.nn.functional as F
@@ -127,6 +132,11 @@ def apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.T
     return x * cos + _rotate_half(x) * sin
 
 
+def apply_rope_packed(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
+    """x: [N, H, D]; cos/sin: [N, D] (one position per packed token)."""
+    return x * cos[:, None, :] + _rotate_half(x) * sin[:, None, :]
+
+
 class Attention(nn.Module):
     def __init__(self, cfg: ModelConfig, layer_idx: int) -> None:
         super().__init__()
@@ -161,6 +171,35 @@ class Attention(nn.Module):
                                              scale=1.0 / math.sqrt(d))
         return self.o_proj(out.transpose(1, 2).reshape(B, T, h * d))
 
+    def forward_paged(self, x, cos, sin, pool: PagedKVPool, batch: PagedBatch) -> torch.Tensor:
+        """x: [N, hidden] packed new tokens of all sequences."""
+        N = x.shape[0]
+        h, kv, d = self.cfg.num_heads, self.cfg.num_kv_heads, self.cfg.head_dim
+        q = self.q_proj(x).view(N, h, d)
+        k = self.k_proj(x).view(N, kv, d)
+        v = self.v_proj(x).view(N, kv, d)
+        q, k = apply_rope_packed(q, cos, sin), apply_rope_packed(k, cos, sin)
+
+        # 1) scatter every new token's K/V into its slot in the pool
+        k_pool, v_pool = pool.k[self.layer_idx], pool.v[self.layer_idx]
+        k_pool[batch.slot_mapping] = k
+        v_pool[batch.slot_mapping] = v
+
+        # 2) per sequence: gather its context through the block table, attend
+        out = torch.empty(N, h, d, dtype=q.dtype, device=q.device)
+        scale = 1.0 / math.sqrt(d)
+        for s in batch.seqs:
+            rows = slice(s.query_start, s.query_start + s.query_len)
+            qi = q[rows].transpose(0, 1).unsqueeze(0)                    # [1, h, ql, d]
+            ki = k_pool[s.context_slots].transpose(0, 1).unsqueeze(0)    # [1, kv, ctx, d]
+            vi = v_pool[s.context_slots].transpose(0, 1).unsqueeze(0)
+            if kv != h:
+                ki = ki.repeat_interleave(h // kv, dim=1)
+                vi = vi.repeat_interleave(h // kv, dim=1)
+            oi = F.scaled_dot_product_attention(qi, ki, vi, attn_mask=s.attn_mask, scale=scale)
+            out[rows] = oi[0].transpose(0, 1)
+        return self.o_proj(out.reshape(N, h * d))
+
 
 class MLP(nn.Module):
     def __init__(self, cfg: ModelConfig) -> None:
@@ -185,6 +224,10 @@ class DecoderLayer(nn.Module):
         x = x + self.self_attn(self.input_layernorm(x), cos, sin, cache, start, mask)
         return x + self.mlp(self.post_attention_layernorm(x))
 
+    def forward_paged(self, x, cos, sin, pool, batch):
+        x = x + self.self_attn.forward_paged(self.input_layernorm(x), cos, sin, pool, batch)
+        return x + self.mlp(self.post_attention_layernorm(x))
+
 
 class Transformer(nn.Module):
     def __init__(self, cfg: ModelConfig) -> None:
@@ -201,6 +244,28 @@ class Transformer(nn.Module):
     def new_cache(self, batch: int, max_len: int) -> ContiguousKVCache:
         p = self.embed_tokens.weight
         return ContiguousKVCache(self.cfg, batch, max_len, p.dtype, p.device)
+
+    def new_paged_pool(self, num_blocks: int, block_size: int) -> PagedKVPool:
+        p = self.embed_tokens.weight
+        c = self.cfg
+        return PagedKVPool(c.num_layers, c.num_kv_heads, c.head_dim, num_blocks, block_size,
+                           p.dtype, p.device)
+
+    @torch.inference_mode()
+    def forward_paged(self, batch: PagedBatch, pool: PagedKVPool, last_only: bool = False) -> torch.Tensor:
+        """Run one packed step. Returns logits [N, V], or [num_seqs, V] if last_only.
+
+        last_only skips the vocab projection for every token except each
+        sequence's last one - the only logits sampling needs. With a 152k vocab
+        that saves a lot of memory on long prompts.
+        """
+        x = self.embed_tokens(batch.input_ids)
+        cos, sin = self.rotary(batch.positions, x.dtype)
+        for layer in self.layers:
+            x = layer.forward_paged(x, cos, sin, pool, batch)
+        if last_only:
+            x = x[batch.last_token_rows]
+        return self.lm_head(self.norm(x))
 
     @torch.inference_mode()
     def forward(self, input_ids: torch.Tensor, cache: ContiguousKVCache) -> torch.Tensor:
@@ -292,3 +357,37 @@ def greedy_generate(model: Transformer, prompt_ids: torch.Tensor, max_new_tokens
         nxt = logits[:, -1].argmax(-1, keepdim=True)
         out.append(nxt)
     return torch.cat(out, dim=1)
+
+
+@torch.inference_mode()
+def paged_greedy_generate(model: Transformer, prompts: List[List[int]], max_new_tokens: int,
+                          block_size: int = 16, pool: Optional[PagedKVPool] = None) -> List[List[int]]:
+    """Greedy-decode several prompts of DIFFERENT lengths together, no padding.
+
+    Blocks are reserved step by step as each sequence grows and released at the
+    end, so a pool passed in comes back with every block free.
+    """
+    device = model.embed_tokens.weight.device
+    if pool is None:
+        need = sum(-(-(len(p) + max_new_tokens) // block_size) for p in prompts)
+        pool = model.new_paged_pool(need, block_size)
+    tables = [pool.new_table() for _ in prompts]
+    cached = [0] * len(prompts)
+    pending = [list(p) for p in prompts]
+    outputs: List[List[int]] = [[] for _ in prompts]
+    try:
+        for _ in range(max_new_tokens):
+            items = []
+            for i, table in enumerate(tables):
+                table.ensure_capacity(cached[i] + len(pending[i]))
+                items.append((pending[i], cached[i], table))
+            batch = build_batch(items, device)
+            nxt = model.forward_paged(batch, pool, last_only=True).argmax(-1).tolist()
+            for i, tok in enumerate(nxt):
+                cached[i] += len(pending[i])
+                outputs[i].append(tok)
+                pending[i] = [tok]
+    finally:
+        for table in tables:
+            table.release()
+    return outputs
