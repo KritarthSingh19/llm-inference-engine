@@ -123,3 +123,38 @@ def test_build_batch_rejects_missing_capacity(model):
     t.ensure_capacity(4)
     with pytest.raises(ValueError):
         build_batch([([1, 2, 3, 4, 5], 0, t)], "cpu")
+
+
+def test_batched_decode_with_ragged_contexts(model):
+    """Several decodes of very different context lengths in ONE step.
+
+    The padded decode path pads short contexts with slots from block 0, which
+    here holds another sequence's real K/V - the mask must hide it completely.
+    """
+    prompts = [[7], [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22], [3, 1, 4, 1, 5]]
+    pool = model.new_paged_pool(num_blocks=16, block_size=4)
+    fragment(pool)
+    tables = [pool.new_table() for _ in prompts]
+    for p, t in zip(prompts, tables):
+        t.ensure_capacity(len(p))
+    model.forward_paged(build_batch([(p, 0, t) for p, t in zip(prompts, tables)], "cpu"), pool)
+
+    nxt = [11, 12, 13]
+    for p, t in zip(prompts, tables):
+        t.ensure_capacity(len(p) + 1)
+    batch = build_batch([([n], len(p), t) for p, n, t in zip(prompts, nxt, tables)], "cpu")
+    assert batch.decode_rows is not None and not batch.prefill_seqs
+    assert batch.decode_slots.shape == (3, max(len(p) for p in prompts) + 1)
+    logits = model.forward_paged(batch, pool)
+    for i, (p, n) in enumerate(zip(prompts, nxt)):
+        torch.testing.assert_close(logits[i], contiguous_logits(model, p + [n])[-1], atol=1e-5, rtol=1e-5)
+
+
+def test_one_token_prompt_goes_through_decode_path(model):
+    pool = model.new_paged_pool(num_blocks=4, block_size=4)
+    t = pool.new_table()
+    t.ensure_capacity(1)
+    batch = build_batch([([9], 0, t)], "cpu")
+    assert batch.decode_rows is not None and not batch.prefill_seqs
+    torch.testing.assert_close(model.forward_paged(batch, pool)[0], contiguous_logits(model, [9])[-1],
+                               atol=1e-5, rtol=1e-5)

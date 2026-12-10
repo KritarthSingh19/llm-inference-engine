@@ -1,6 +1,6 @@
 # Install torch separately with the right CUDA build on the Windows box, e.g.:
 #   pip install torch --index-url https://download.pytorch.org/whl/cu121
-torch>=2.2
+torch>=2.5   # SDPA enable_gqa
 transformers>=4.56   # needs the `dtype=` argument
 accelerate>=0.30
 fastapi>=0.110

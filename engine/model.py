@@ -11,7 +11,7 @@ Two cache paths share the same weights and math:
   * forward(ids, ContiguousKVCache)  - week 3, rectangular batch, reference.
   * forward_paged(PagedBatch, pool)  - week 4, packed variable-length batch over
     a paged KV pool (see engine/paged.py). Attention is a plain PyTorch gather +
-    SDPA per sequence: correct first, fast later.
+    SDPA: one padded call for all decode sequences, one call per prefill.
 
 Supported: Qwen2 / Qwen2.5 (q/k/v bias, tied embeddings), Llama / TinyLlama.
 Not supported (raises): rope_scaling, sliding-window attention.
@@ -185,18 +185,29 @@ class Attention(nn.Module):
         k_pool[batch.slot_mapping] = k
         v_pool[batch.slot_mapping] = v
 
-        # 2) per sequence: gather its context through the block table, attend
+        # 2) attend over each sequence's context, read through its block table
         out = torch.empty(N, h, d, dtype=q.dtype, device=q.device)
         scale = 1.0 / math.sqrt(d)
-        for s in batch.seqs:
+        gqa = kv != h  # SDPA shares each KV head across h // kv query heads, no copy
+
+        # 2a) all decode sequences together: one gather + one SDPA per layer.
+        #     Keys are padded to the longest context; decode_mask hides the padding.
+        if batch.decode_rows is not None:
+            qd = q[batch.decode_rows].unsqueeze(2)                        # [B, h, 1, d]
+            kd = k_pool[batch.decode_slots].permute(0, 2, 1, 3)           # [B, kv, ctx, d]
+            vd = v_pool[batch.decode_slots].permute(0, 2, 1, 3)
+            od = F.scaled_dot_product_attention(qd, kd, vd, attn_mask=batch.decode_mask,
+                                                scale=scale, enable_gqa=gqa)
+            out[batch.decode_rows] = od.squeeze(2)
+
+        # 2b) prefill sequences (few per step): one causal SDPA each
+        for s in batch.prefill_seqs:
             rows = slice(s.query_start, s.query_start + s.query_len)
             qi = q[rows].transpose(0, 1).unsqueeze(0)                    # [1, h, ql, d]
             ki = k_pool[s.context_slots].transpose(0, 1).unsqueeze(0)    # [1, kv, ctx, d]
             vi = v_pool[s.context_slots].transpose(0, 1).unsqueeze(0)
-            if kv != h:
-                ki = ki.repeat_interleave(h // kv, dim=1)
-                vi = vi.repeat_interleave(h // kv, dim=1)
-            oi = F.scaled_dot_product_attention(qi, ki, vi, attn_mask=s.attn_mask, scale=scale)
+            oi = F.scaled_dot_product_attention(qi, ki, vi, attn_mask=s.attn_mask,
+                                                scale=scale, enable_gqa=gqa)
             out[rows] = oi[0].transpose(0, 1)
         return self.o_proj(out.reshape(N, h * d))
 

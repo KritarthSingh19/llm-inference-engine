@@ -18,7 +18,7 @@ which is what continuous batching needs.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List, Optional, Sequence, Tuple
 
 import torch
@@ -54,8 +54,10 @@ class SeqSlice:
     query_start: int            # first row of this sequence in the packed stream
     query_len: int              # new tokens this step (prompt length or 1)
     context_len: int            # cached tokens + new tokens = keys to attend over
-    context_slots: torch.Tensor  # [context_len] flat pool slots of positions 0..context_len-1
-    attn_mask: Optional[torch.Tensor]  # [query_len, context_len] bool, None when query_len == 1
+    # Only filled for prefill sequences (query_len > 1); decode sequences are
+    # handled together through PagedBatch.decode_* below.
+    context_slots: Optional[torch.Tensor] = None  # [context_len] flat pool slots
+    attn_mask: Optional[torch.Tensor] = None      # [query_len, context_len] bool, causal
 
 
 @dataclass
@@ -63,13 +65,13 @@ class PagedBatch:
     input_ids: torch.Tensor     # [N]
     positions: torch.Tensor     # [N]
     slot_mapping: torch.Tensor  # [N] where each new token's K/V is written
-    seqs: List[SeqSlice]
-
-    @property
-    def last_token_rows(self) -> torch.Tensor:
-        """Row of each sequence's last new token (the one whose logits we sample from)."""
-        rows = [s.query_start + s.query_len - 1 for s in self.seqs]
-        return torch.tensor(rows, dtype=torch.long, device=self.input_ids.device)
+    seqs: List[SeqSlice]        # every sequence, in input order
+    last_token_rows: torch.Tensor  # [num_seqs] row of each sequence's last new token
+    prefill_seqs: List[SeqSlice] = field(default_factory=list)
+    # Decode sequences (one new token each), attended in ONE padded SDPA call:
+    decode_rows: Optional[torch.Tensor] = None   # [B] their rows in the packed stream
+    decode_slots: Optional[torch.Tensor] = None  # [B, max_ctx] pool slots, padded
+    decode_mask: Optional[torch.Tensor] = None   # [B, 1, 1, max_ctx] True = real key
 
 
 def context_slots(table: BlockTable, n: int) -> torch.Tensor:
@@ -86,29 +88,59 @@ def build_batch(items: Sequence[Tuple[List[int], int, BlockTable]], device) -> P
 
     items: (new_token_ids, num_cached_tokens, block_table) per sequence. The
     table must already have capacity for num_cached_tokens + len(new_token_ids).
+
+    Everything is built on the CPU and moved to `device` in a handful of
+    transfers, not one per sequence.
     """
     ids: List[int] = []
     pos: List[int] = []
     slots: List[int] = []
+    last_rows: List[int] = []
     seqs: List[SeqSlice] = []
+    prefill: List[SeqSlice] = []
+    dec_rows: List[int] = []
+    dec_blocks: List[List[int]] = []
+    dec_ctx: List[int] = []
+    block_size = None
     for new_ids, start, table in items:
         if not new_ids:
             raise ValueError("each sequence must bring at least one new token")
         end = start + len(new_ids)
         if table.capacity < end:
             raise ValueError(f"block table holds {table.capacity} slots, need {end}")
+        block_size = table.allocator.block_size
         q0 = len(ids)
         ids.extend(new_ids)
         pos.extend(range(start, end))
         slots.extend(table.slot(p) for p in range(start, end))
-        mask = None
-        if len(new_ids) > 1:  # causal: query at position p sees keys 0..p
+        last_rows.append(end - start - 1 + q0)
+        if len(new_ids) == 1:
+            # one query at the newest position: it may see every key, no causal mask
+            s = SeqSlice(q0, 1, end)
+            dec_rows.append(q0)
+            dec_blocks.append(table.blocks)
+            dec_ctx.append(end)
+        else:
             q_pos = torch.arange(start, end).view(-1, 1)
             k_pos = torch.arange(end).view(1, -1)
-            mask = (k_pos <= q_pos).to(device)
-        seqs.append(SeqSlice(q0, len(new_ids), end, context_slots(table, end).to(device), mask))
+            s = SeqSlice(q0, len(new_ids), end,
+                         context_slots(table, end).to(device), (k_pos <= q_pos).to(device))
+            prefill.append(s)
+        seqs.append(s)
 
-    def t(x: List[int]) -> torch.Tensor:
-        return torch.tensor(x, dtype=torch.long, device=device)
+    def t(x) -> torch.Tensor:
+        return torch.tensor(x, dtype=torch.long).to(device)
 
-    return PagedBatch(t(ids), t(pos), t(slots), seqs)
+    batch = PagedBatch(t(ids), t(pos), t(slots), seqs, t(last_rows), prefill)
+    if dec_rows:
+        max_blocks = max(len(b) for b in dec_blocks)
+        padded = [b + [0] * (max_blocks - len(b)) for b in dec_blocks]  # pad -> block 0, masked out
+        blk = torch.tensor(padded, dtype=torch.long)                   # [B, max_blocks]
+        max_ctx = max(dec_ctx)
+        slot_mat = (blk[:, :, None] * block_size + torch.arange(block_size)).reshape(len(dec_rows), -1)
+        slot_mat = slot_mat[:, :max_ctx]
+        mask = torch.arange(max_ctx)[None, :] < torch.tensor(dec_ctx)[:, None]
+        batch.decode_rows = t(dec_rows)
+        batch.decode_slots = slot_mat.to(device)
+        batch.decode_mask = mask[:, None, None, :].to(device)
+    return batch
