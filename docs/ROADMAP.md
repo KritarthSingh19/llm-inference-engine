@@ -48,5 +48,9 @@ Hardware constraints to remember:
   Files: results/engine_20261211-023548.json (8), results/engine_20261211-023729.json (32), results/baseline_hf_static_20261211-024244.json (HF b32).
   Same concurrency: at 8, 1.32x throughput and p95 -30% vs HF static; at 32, 1.28x throughput and p95 -25%. Engine wastes 0% vs HF's 42-46%.
   Bottleneck: ~99 ms/step at 8 seqs, ~210 ms/step at 32 seqs -> per-sequence Python attention loop + per-step CPU batch building dominate, not the GPU.
-- [ ] Week 5b: batched decode attention (one gather + SDPA for all decode seqs), cut per-step CPU work; re-measure
+- [x] Week 5b: batched decode attention (one padded SDPA per layer for all decode seqs, enable_gqa, fewer H2D copies). Outputs still exact (fp16 GPU verify OK). GTX 1650, same workload:
+  8 concurrent: 72.8 tok/s, 119.5 s, p50/p95 61.7/109.7 s (results/engine_20261211-025746.json), was 71.9.
+  32 concurrent: 109.7 tok/s, 79.3 s, p50/p95 57.4/75.6 s (results/engine_20261211-025920.json), was 100.9.
+  Only +1% / +9%: the per-sequence attention loop was NOT the main cost. ~98 ms/step at 8 seqs vs a ~8-10 ms memory-bandwidth floor.
+- [ ] Week 5c: profile a decode step (scripts/profile_step.py) before optimising further
 - [ ] Optional: TinyLlama-1.1B baseline (download on Windows, not Mac - see scripts/fix_hf_cache_links.py)
