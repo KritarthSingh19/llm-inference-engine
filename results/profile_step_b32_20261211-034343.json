@@ -1,0 +1,175 @@
+{
+  "benchmark": "profile_step",
+  "dev_only": false,
+  "git_commit": "1421b23-dirty",
+  "env": {
+    "python": "3.12.10",
+    "os": "Windows 11",
+    "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "torch": "2.14.1+cu126",
+    "torch_cuda": "12.6",
+    "transformers": "5.27.0",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce GTX 1650",
+    "gpu_mem_gib": 4.0,
+    "compute_capability": "7.5"
+  },
+  "config": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "batch": 32,
+    "prompt_len": 128,
+    "steps": 40,
+    "profile_steps": 3,
+    "device": "auto",
+    "dtype": "float32"
+  },
+  "median_ms": {
+    "schedule": 0.044,
+    "build": 0.585,
+    "forward": 39.567,
+    "gpu": 39.522,
+    "sample": 0.282,
+    "total": 40.473
+  },
+  "gpu_busy_fraction": 0.999,
+  "kernel_launches_per_step": 1191,
+  "top_cpu_ops": [
+    {
+      "op": "cudaLaunchKernel",
+      "count": 3573,
+      "self_cpu_ms": 47.723
+    },
+    {
+      "op": "cudaDeviceSynchronize",
+      "count": 7,
+      "self_cpu_ms": 16.715
+    },
+    {
+      "op": "aten::mul",
+      "count": 732,
+      "self_cpu_ms": 8.035
+    },
+    {
+      "op": "aten::mm",
+      "count": 291,
+      "self_cpu_ms": 5.965
+    },
+    {
+      "op": "aten::add",
+      "count": 438,
+      "self_cpu_ms": 4.631
+    },
+    {
+      "op": "aten::addmm",
+      "count": 216,
+      "self_cpu_ms": 4.502
+    },
+    {
+      "op": "aten::index",
+      "count": 219,
+      "self_cpu_ms": 3.721
+    },
+    {
+      "op": "aten::bmm",
+      "count": 144,
+      "self_cpu_ms": 2.987
+    },
+    {
+      "op": "cudaMemcpyAsync",
+      "count": 96,
+      "self_cpu_ms": 2.672
+    },
+    {
+      "op": "aten::_index_put_impl_",
+      "count": 216,
+      "self_cpu_ms": 2.582
+    },
+    {
+      "op": "aten::as_strided",
+      "count": 2343,
+      "self_cpu_ms": 2.265
+    },
+    {
+      "op": "cudaMemsetAsync",
+      "count": 144,
+      "self_cpu_ms": 2.222
+    }
+  ],
+  "top_gpu_ops": [
+    {
+      "op": "aten::mm",
+      "count": 291,
+      "self_cuda_ms_per_step": 27.117
+    },
+    {
+      "op": "volta_sgemm_128x32_tn",
+      "count": 216,
+      "self_cuda_ms_per_step": 20.981
+    },
+    {
+      "op": "volta_sgemm_64x32_sliced1x4_tn",
+      "count": 147,
+      "self_cuda_ms_per_step": 7.013
+    },
+    {
+      "op": "aten::copy_",
+      "count": 249,
+      "self_cuda_ms_per_step": 2.683
+    },
+    {
+      "op": "_ZN2at6native18elementwise_kernelILi128ELi2EZNS0_22gpu_kernel_impl_nocastIZZZNS0_23direct_copy_kernel_cudaERNS_18TensorIteratorBaseEENKUlvE1_clEvENKUlvE5_clEvEUlfE_EEvS4_RKT_EUliE_EEviT1_",
+      "count": 144,
+      "self_cuda_ms_per_step": 2.595
+    },
+    {
+      "op": "_ZN2at6native24vectorized_gather_kernelILi16ExEEvPcS2_PT0_ixxxxb",
+      "count": 222,
+      "self_cuda_ms_per_step": 1.822
+    },
+    {
+      "op": "aten::index",
+      "count": 219,
+      "self_cuda_ms_per_step": 1.82
+    },
+    {
+      "op": "aten::addmm",
+      "count": 216,
+      "self_cuda_ms_per_step": 1.537
+    },
+    {
+      "op": "aten::bmm",
+      "count": 144,
+      "self_cuda_ms_per_step": 1.357
+    },
+    {
+      "op": "_Z16gemmSN_NN_kernelIfLi128ELi2ELi4ELi8ELi4ELi4ELb0E30cublasGemvTensorStridedBatchedIKfES2_S0_IfEEv22cublasGemmSmallNParamsIT7_T8_T9_T_E",
+      "count": 144,
+      "self_cuda_ms_per_step": 1.357
+    },
+    {
+      "op": "aten::mul",
+      "count": 732,
+      "self_cuda_ms_per_step": 0.713
+    },
+    {
+      "op": "volta_sgemm_128x32_sliced1x4_tn",
+      "count": 144,
+      "self_cuda_ms_per_step": 0.529
+    },
+    {
+      "op": "_ZN2at6native18elementwise_kernelILi128ELi2EZNS0_22gpu_kernel_impl_nocastINS0_13BinaryFunctorIfffNS0_15binary_internal10MulFunctorIfEEEEEEvRNS_18TensorIteratorBaseERKT_EUliE_EEviT1_",
+      "count": 585,
+      "self_cuda_ms_per_step": 0.409
+    },
+    {
+      "op": "aten::_index_put_impl_",
+      "count": 216,
+      "self_cuda_ms_per_step": 0.31
+    },
+    {
+      "op": "_ZN2at6native24index_elementwise_kernelILi128ELi4EZNS0_16gpu_index_kernelIZNS0_21index_put_kernel_implINS0_10OpaqueTypeILi4EEEEEvRNS_14TensorIteratorEN3c108ArrayRefIxEESA_EUlPcPKcxE_EEvRNS_18TensorIteratorBaseESA_SA_RKT_bEUliE_EEvxT1_",
+      "count": 216,
+      "self_cuda_ms_per_step": 0.31
+    }
+  ]
+}

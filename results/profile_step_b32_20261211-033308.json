@@ -1,0 +1,98 @@
+{
+  "benchmark": "profile_step",
+  "dev_only": false,
+  "git_commit": "176abe1",
+  "env": {
+    "python": "3.12.10",
+    "os": "Windows 11",
+    "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "torch": "2.14.1+cu126",
+    "torch_cuda": "12.6",
+    "transformers": "5.27.0",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce GTX 1650",
+    "gpu_mem_gib": 4.0,
+    "compute_capability": "7.5"
+  },
+  "config": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "batch": 32,
+    "prompt_len": 128,
+    "steps": 40,
+    "profile_steps": 3,
+    "device": "auto",
+    "dtype": "float32"
+  },
+  "median_ms": {
+    "schedule": 0.051,
+    "build": 0.644,
+    "forward": 56.649,
+    "gpu": 56.589,
+    "sample": 0.306,
+    "total": 57.636
+  },
+  "gpu_busy_fraction": 0.999,
+  "kernel_launches_per_step": 1191,
+  "top_cpu_ops": [
+    {
+      "op": "cudaLaunchKernel",
+      "count": 3573,
+      "self_cpu_ms": 41.089
+    },
+    {
+      "op": "cudaDeviceSynchronize",
+      "count": 7,
+      "self_cpu_ms": 38.918
+    },
+    {
+      "op": "aten::mul",
+      "count": 660,
+      "self_cpu_ms": 7.004
+    },
+    {
+      "op": "aten::mm",
+      "count": 291,
+      "self_cpu_ms": 5.732
+    },
+    {
+      "op": "aten::add",
+      "count": 438,
+      "self_cpu_ms": 4.535
+    },
+    {
+      "op": "aten::addmm",
+      "count": 216,
+      "self_cpu_ms": 4.364
+    },
+    {
+      "op": "aten::index",
+      "count": 219,
+      "self_cpu_ms": 3.46
+    },
+    {
+      "op": "aten::empty",
+      "count": 681,
+      "self_cpu_ms": 2.991
+    },
+    {
+      "op": "aten::_index_put_impl_",
+      "count": 216,
+      "self_cpu_ms": 2.464
+    },
+    {
+      "op": "aten::as_strided",
+      "count": 2487,
+      "self_cpu_ms": 2.275
+    },
+    {
+      "op": "aten::linear",
+      "count": 507,
+      "self_cpu_ms": 1.956
+    },
+    {
+      "op": "aten::mean",
+      "count": 147,
+      "self_cpu_ms": 1.941
+    }
+  ]
+}
