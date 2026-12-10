@@ -95,6 +95,30 @@ def write_result(name: str, payload: Dict[str, Any], dev_only: bool = False) -> 
     return path
 
 
+def force_plain_greedy(model) -> dict:
+    """Replace the checkpoint's generation_config with library defaults.
+
+    Instruct checkpoints (e.g. Qwen2.5-Instruct) ship generation_config.json with
+    repetition_penalty=1.1, top_k, top_p, temperature. `do_sample=False` disables the
+    sampling knobs but NOT repetition_penalty, so HF generate() is silently not plain
+    greedy. Every benchmark/correctness run must use pure argmax decoding.
+    Returns the effective config for logging in the result JSON.
+    """
+    from transformers import GenerationConfig
+
+    old = model.generation_config
+    model.generation_config = GenerationConfig(
+        bos_token_id=old.bos_token_id, eos_token_id=old.eos_token_id, pad_token_id=old.pad_token_id,
+    )
+    gc = model.generation_config
+    # transformers 5 leaves unset fields as None (= library default: 1.0 / False)
+    rp = 1.0 if gc.repetition_penalty is None else gc.repetition_penalty
+    if rp != 1.0 or gc.do_sample:
+        raise RuntimeError(f"generation config not plain greedy: {gc}")
+    return {"do_sample": False, "repetition_penalty": rp,
+            "replaced_checkpoint_repetition_penalty": getattr(old, "repetition_penalty", None)}
+
+
 def sync(device: torch.device) -> None:
     if device.type == "cuda":
         torch.cuda.synchronize(device)

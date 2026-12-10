@@ -25,7 +25,7 @@ from typing import List
 import torch
 from transformers import AutoConfig, AutoModelForCausalLM
 
-from benchmarks.common import (environment, git_commit, make_output_lens, make_prompts,
+from benchmarks.common import (environment, force_plain_greedy, git_commit, make_output_lens, make_prompts,
                                percentile, pick_device, pick_dtype, sync, write_result)
 
 
@@ -85,6 +85,7 @@ def main() -> None:
 
     cfg = AutoConfig.from_pretrained(args.model)
     model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype).to(device).eval()
+    gen_cfg = force_plain_greedy(model)
     # SDPA is the fastest attention HF offers on Turing (no FlashAttention-2 on sm_75).
     print(f"attn_implementation={getattr(model.config, '_attn_implementation', 'unknown')}")
     pad_id = cfg.pad_token_id if cfg.pad_token_id is not None else (cfg.eos_token_id or 0)
@@ -120,7 +121,8 @@ def main() -> None:
         "dev_only": device.type != "cuda",
         "git_commit": git_commit(),
         "env": environment(device),
-        "config": {**vars(args), "dtype": str(dtype), "effective_batch": batch},
+        "config": {**vars(args), "dtype": str(dtype), "effective_batch": batch,
+                   "generation": gen_cfg},
         "memory": {**mem, **({"peak_allocated_gib": round(torch.cuda.max_memory_allocated(device) / 2**30, 3)}
                               if device.type == "cuda" else {})},
         "metrics": {

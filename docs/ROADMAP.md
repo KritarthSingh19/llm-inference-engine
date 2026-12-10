@@ -25,3 +25,5 @@ Hardware constraints to remember:
 - [x] Week 1 code: allocator + scheduler + 20 unit tests passing (2026-12-10, Linux, Python 3.10)
 - [ ] Week 1: `check_env.py` run on the GTX 1650
 - [ ] Week 2: baseline JSONs
+- [x] Week 3 correctness (Mac, dev): own Qwen2/Llama forward matches HF — fp32 max|dlogit| = 0, greedy identical on 3 prompts; fp16 greedy identical (2026-12-10). Lesson: HF generate() applied the checkpoint's repetition_penalty=1.1 even with do_sample=False; all HF calls now force plain greedy.
+- [ ] Week 3: rerun `scripts/verify_against_hf.py` on the GTX 1650 (reportable JSON)
