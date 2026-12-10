@@ -52,5 +52,22 @@ Hardware constraints to remember:
   8 concurrent: 72.8 tok/s, 119.5 s, p50/p95 61.7/109.7 s (results/engine_20261211-025746.json), was 71.9.
   32 concurrent: 109.7 tok/s, 79.3 s, p50/p95 57.4/75.6 s (results/engine_20261211-025920.json), was 100.9.
   Only +1% / +9%: the per-sequence attention loop was NOT the main cost. ~98 ms/step at 8 seqs vs a ~8-10 ms memory-bandwidth floor.
-- [ ] Week 5c: profile a decode step (scripts/profile_step.py) before optimising further
+- [x] Week 5c: profiled a decode step (results/profile_step_b32_20261211-030721.json): GPU busy 100% of forward, CPU overhead ~1.4 ms/step, matmuls 56% of GPU time at ~1 ms each.
+  Microbench (results/gpu_microbench_20261211-031553.json): GPU runs at full clocks (P0, 1785/6000 MHz, copy 173 GB/s), but **fp16 matmul is ~4x slower than fp32 on the GTX 1650** (no tensor cores; e.g. 4096^3: 0.34 vs 1.62 TFLOP/s). The "FP16 yes" assumption was right for support, wrong for speed.
+- [x] **FP32 is the default dtype for this GPU from now on.** Qwen2.5-0.5B fp32 = ~2.0 GB weights, fits with a 0.5 GiB KV pool. Qwen2.5-1.5B fp32 (~6 GB) does not fit -> needs INT8 (week 6).
+  Correctness fp32 on GPU: logits identical to HF (max diff 0), paged batched == contiguous (results/correctness_vs_hf_20261211-031807.json).
+
+**Headline results: GTX 1650, fp32, Qwen2.5-0.5B-Instruct, same 64-request workload (8,698 useful tokens), 2026-12-11**
+
+| System | Concurrent | Wall (s) | Output tok/s | p50 / p95 latency (s) | Wasted compute |
+|---|---|---|---|---|---|
+| HF static | 8 | 79.5 | 109.4 | 43.9 / 79.5 | 42.2% |
+| **Engine** | 8 | 54.2 | 160.6 | 27.1 / 48.5 | 0% |
+| HF static | 32 | 36.4 | 239.2 | 27.0 / 36.4 | 45.6% |
+| **Engine** | 32 | 27.1 | 320.7 | 16.8 / 25.1 | 0% |
+
+  Like-for-like: at 8 concurrent 1.47x throughput, p95 -39%; at 32 concurrent 1.34x throughput, p95 -31%.
+  Files: HF b8 results/baseline_hf_static_20261211-031937.json, HF b32 results/baseline_hf_static_20261211-032025.json, engine 8 results/engine_20261211-032132.json, engine 32 results/engine_20261211-032213.json.
+  Step time: ~44 ms at 8 seqs, ~66 ms at 32 seqs (was ~98 / ~193 ms in fp16).
+- [ ] Re-profile in fp32 (scripts/profile_step.py needs a --dtype flag) to find the next bottleneck
 - [ ] Optional: TinyLlama-1.1B baseline (download on Windows, not Mac - see scripts/fix_hf_cache_links.py)
