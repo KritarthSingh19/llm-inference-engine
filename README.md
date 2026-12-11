@@ -4,7 +4,10 @@ An LLM inference engine built from scratch — **paged KV cache** and **continuo
 core ideas behind servers like vLLM — that runs on a 4 GB laptop GPU, produces **exactly the same
 output as Hugging Face**, and is **1.54–1.66× faster** than Hugging Face `generate()` at the same
 number of concurrent requests — with a **~0.1 s time-to-first-token** when requests arrive over time,
-against 5–12 s for a naive Hugging Face server.
+against 5–12 s for a naive Hugging Face server. With **INT8 weights** it also runs Qwen2.5-1.5B on the same
+card at 3.2× the throughput of fp16, for +0.5% perplexity.
+
+![Offline throughput, engine vs naive HF](plots/engine_vs_hf.png)
 
 ## Results
 
@@ -29,10 +32,25 @@ NVIDIA GTX 1650 (4 GB) · fp32 · Qwen2.5-0.5B-Instruct · the same 64 requests 
 | 3.1 req/s | naive HF server | 7.589 s | 16.738 s | 33.6 s |
 | 3.1 req/s | **This engine** | **0.125 s** | **0.235 s** | **12.0 s** |
 
+![Median time to first token vs request rate](plots/ttft_vs_rate.png)
+
+**INT8 weights** — one run each ([BENCHMARKING §13](docs/BENCHMARKING.md#13-int8-weights--memory-quality-and-speed-week-6)):
+
+| Model | Weights | Weight memory | WikiText-2 perplexity | Output tokens/s (32 at once) |
+|---|---|---|---|---|
+| Qwen2.5-0.5B | fp32 | 1.84 GiB | 23.27 | 391.3 (mean of 3) |
+| Qwen2.5-0.5B | int8 | **0.46 GiB** | 23.16 | 249.9 (−36%: dequantizing costs time when the model already fits) |
+| Qwen2.5-1.5B | fp16 | 2.88 GiB | 15.61 | 30.2 (only a 0.1 GiB KV pool fits; 50 preemptions) |
+| Qwen2.5-1.5B | int8 | **1.44 GiB** | 15.70 | **97.3** (3.2×) |
+
+![INT8: memory, perplexity and throughput](plots/int8.png)
+
 - **Exact.** fp32 logits are identical to Hugging Face (maximum difference 0) and greedy outputs match
   token for token. Tests check this chain from the model up to the full engine.
 - **Traceable.** Every number comes from a JSON file in [`results/`](results/).
   [docs/BENCHMARKING.md](docs/BENCHMARKING.md) names each file, defines each metric and shows how to reproduce them.
+  The charts are drawn from those files by `scripts/make_plots.py`, which lists every plotted value and its source
+  file in [`plots/SOURCES.md`](plots/SOURCES.md).
 
 ### Limitations
 
@@ -109,12 +127,13 @@ first token is 0.140–0.142 s — 15–33 ms more than the engine in-process
 ## Repository layout
 
 ```
-engine/        block_allocator.py · scheduler.py · paged.py · model.py · engine.py
+engine/        block_allocator.py · scheduler.py · paged.py · model.py · engine.py · quant.py (INT8)
 server/        async_engine.py (engine thread) · app.py (FastAPI) · __main__.py (python -m server)
 benchmarks/    baseline_hf.py · engine_bench.py · online_bench.py (requests over time) · server_load.py (HTTP load test) · common.py
-scripts/       verify_against_hf.py · profile_step.py · gpu_microbench.py · summarize_results.py · check_env.py · fix_hf_cache_links.py
-tests/         94 tests, no GPU or download needed
+scripts/       verify_against_hf.py · quant_eval.py · profile_step.py · gpu_microbench.py · summarize_results.py · make_plots.py · check_env.py · fix_hf_cache_links.py
+tests/         113 tests, no GPU or download needed
 results/       benchmark JSON files — the only source of reported numbers
+plots/         charts drawn from results/ (make_plots.py) and SOURCES.md, the value-by-value source list
 docs/          the documents below
 ```
 

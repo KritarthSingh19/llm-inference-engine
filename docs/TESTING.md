@@ -17,9 +17,10 @@ Each link is tested separately, so a failure points to one component.
 pytest -q          # inside the project's virtual environment
 ```
 
-There are **108 test runs** after week 6. The last full pass on both machines was **94 runs** at commit `1303c65`
+There are **113 test runs** after week 8's plotting script (108 after week 6). The last full pass on both machines was **94 runs** at commit `1303c65`
 (Mac about 4 seconds, Windows about 27 seconds); week 6 added 14 (13 in `test_quant.py`, 1 in
-`test_summarize_results.py`). All 108 pass on the Mac (about 4 seconds) and on the Windows laptop (about 9.5 seconds) at `3bc7b05`. Commit `1303c65` fixed the one failure seen on Windows at `8e26be0`: the load client could send a
+`test_summarize_results.py`). All 108 pass on the Mac (about 4 seconds) and on the Windows laptop (about 9.5 seconds) at `3bc7b05`; the 5 plotting
+tests in `test_make_plots.py` were added after that. Commit `1303c65` fixed the one failure seen on Windows at `8e26be0`: the load client could send a
 request a few milliseconds before its scheduled time, because asyncio's timer on Windows ticks only every ~15 ms
 (`wait_until` in `benchmarks/server_load.py`, covered by the 94th test).
 
@@ -42,7 +43,8 @@ values, so those parts of the code are genuinely exercised rather than multiplie
 | `test_server.py` | 14 (one runs 6 cases) | 19 | no |
 | `test_server_model.py` | 2 | 2 | yes |
 | `test_quant.py` | 9 (4 run on both models) | 13 | yes |
-| **Total** | **75** | **108** | |
+| `test_make_plots.py` | 5 | 5 | no (1 needs matplotlib) |
+| **Total** | **80** | **113** | |
 
 ## 2. What each file proves
 
@@ -115,6 +117,13 @@ and times each request from its own arrival.
 (a `-dirty` suffix counts as the same code); runs at different commits are never merged; development runs
 and non-benchmark files are ignored; the date and dtype filters work; offline and online results get the
 right grouping keys; results for different models or weight formats (fp32 vs int8) are never merged.
+
+**`test_make_plots.py`** — the charts take exactly the runs the rules say: for each bar the group with the most
+runs wins over a newer single run, and only runs of the same configuration and commit are averaged; a concurrency
+is drawn only when both systems were measured; online series leave out development runs, other models and the
+cancellation load test, and use the newest rerun of each rate; the INT8 chart pairs each model's quality and speed
+results and leaves out a model with any piece missing rather than drawing it half-empty; and the script writes the
+charts and the source list, skipping (and saying so) any chart with no data.
 
 ### INT8 weights
 **`test_quant.py`** — quantization is lossy, so these tests check bounds rather than equality, except where

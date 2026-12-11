@@ -288,6 +288,14 @@ python scripts/summarize_results.py --dtype float32            # markdown tables
 python scripts/summarize_results.py --since 20261212 --files   # only newer runs, with file names
 ```
 
+`scripts/make_plots.py` draws the README charts from the same files, with the same grouping: for each bar it takes
+the group with the most runs (then the newest), and it writes `plots/SOURCES.md`, listing every plotted value with
+its files and commit. A chart whose data is missing is skipped, never filled in.
+
+```powershell
+python scripts/make_plots.py      # plots/engine_vs_hf.png, ttft_vs_rate.png, int8.png, SOURCES.md
+```
+
 To measure run-to-run variation, run each headline configuration at least three times at one commit,
 then summarise.
 
