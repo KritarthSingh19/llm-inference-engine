@@ -50,7 +50,8 @@ def load_text(args) -> str:
     except ImportError as exc:
         raise SystemExit("WikiText-2 needs the `datasets` package: pip install datasets "
                          "(or pass --text-file)") from exc
-    ds = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+    # Full repo id: newer huggingface_hub rejects the old bare name "wikitext".
+    ds = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
     return "\n\n".join(ds["text"])
 
 
@@ -140,7 +141,7 @@ def main() -> None:
             **({"peak_allocated_gib": round(torch.cuda.max_memory_allocated(device) / 2**30, 4)}
                if device.type == "cuda" else {}),
         },
-        "quality": {**quality, "dataset": args.text_file or "wikitext-2-raw-v1 test", "seq_len": args.seq_len},
+        "quality": {**quality, "dataset": args.text_file or "Salesforce/wikitext wikitext-2-raw-v1 test", "seq_len": args.seq_len},
         "timing": {"load_s": round(load_s, 2), "perplexity_eval_s": round(eval_s, 2)},
         "greedy": greedy,
         "greedy_text": {p: tok.decode(t) for p, t in greedy.items()},
