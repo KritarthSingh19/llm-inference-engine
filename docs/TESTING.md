@@ -17,8 +17,9 @@ Each link is tested separately, so a failure points to one component.
 pytest -q          # inside the project's virtual environment
 ```
 
-There are **94 test runs**, all passing on the Mac (about 4 seconds) and on the Windows laptop (about 27 seconds)
-at commit `1303c65`. That commit fixed the one failure seen on Windows at `8e26be0`: the load client could send a
+There are **108 test runs** after week 6. The last full pass on both machines was **94 runs** at commit `1303c65`
+(Mac about 4 seconds, Windows about 27 seconds); week 6 added 14 (13 in `test_quant.py`, 1 in
+`test_summarize_results.py`), which have not yet been run with PyTorch on either machine. Commit `1303c65` fixed the one failure seen on Windows at `8e26be0`: the load client could send a
 request a few milliseconds before its scheduled time, because asyncio's timer on Windows ticks only every ~15 ms
 (`wait_until` in `benchmarks/server_load.py`, covered by the 94th test).
 
@@ -37,10 +38,11 @@ values, so those parts of the code are genuinely exercised rather than multiplie
 | `test_paged_attention.py` | 8 (all on both models) | 16 | yes |
 | `test_engine.py` | 8 (all on both models) | 16 | yes |
 | `test_online.py` | 5 | 5 | 1 of them |
-| `test_summarize_results.py` | 5 | 5 | no |
+| `test_summarize_results.py` | 6 | 6 | no |
 | `test_server.py` | 14 (one runs 6 cases) | 19 | no |
 | `test_server_model.py` | 2 | 2 | yes |
-| **Total** | **65** | **94** | |
+| `test_quant.py` | 9 (4 run on both models) | 13 | yes |
+| **Total** | **75** | **108** | |
 
 ## 2. What each file proves
 
@@ -112,7 +114,22 @@ and times each request from its own arrival.
 **`test_summarize_results.py`** — repeated runs at one commit are grouped with their mean and range
 (a `-dirty` suffix counts as the same code); runs at different commits are never merged; development runs
 and non-benchmark files are ignored; the date and dtype filters work; offline and online results get the
-right grouping keys.
+right grouping keys; results for different models or weight formats (fp32 vs int8) are never merged.
+
+### INT8 weights
+**`test_quant.py`** — quantization is lossy, so these tests check bounds rather than equality, except where
+exactness must still hold:
+- every quantized weight is within half a quantization step of the original, each row uses the full int8 range,
+  an all-zero row stays zero, and quantizing in chunks gives bit-identical results to doing it at once;
+- `Int8Linear`, the int8 embedding lookup and the chunked output projection (97 rows in uneven chunks of 7) equal
+  the same operations on the dequantized weights;
+- `quantize_model` replaces all seven projections per layer, the embedding and `lm_head`; on Qwen2 the embedding
+  and `lm_head` share one int8 table; total weight memory falls below 35% of fp32; quantizing twice is refused;
+- the quantized model's logits stay close to fp32 (cosine similarity > 0.99 per position, relative error < 5%);
+- **the engine with an int8 model gives exactly the tokens that int8 model gives decoding each request alone**,
+  with a pool small enough to force preemption, and every block is returned;
+- the low-memory loader adopts the checkpoint's tensors instead of copying them, keeps the embedding tie (Qwen2)
+  or keeps them separate (Llama), and builds a real rotary-frequency buffer; an unknown `quant` value is refused.
 
 ### The HTTP server
 **`test_server.py`** — uses a fake engine (the real scheduler and block allocator, with a simple arithmetic rule

@@ -136,6 +136,7 @@ def main() -> None:
             "git_commit": git_commit(),
             "env": server.get("env", {}),
             "config": {**vars(args), "rate": rate, "dtype": server.get("dtype"), "model": server.get("model"),
+                       "quant": server.get("quant", "none"),
                        "max_concurrency": server.get("max_num_seqs"), "server_git_commit": server.get("git_commit")},
             **res,
         }

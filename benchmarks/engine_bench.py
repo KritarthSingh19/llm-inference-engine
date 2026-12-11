@@ -23,6 +23,7 @@ from benchmarks.common import (environment, git_commit, make_output_lens, make_p
 from engine.engine import LLMEngine
 from engine.model import load_pretrained
 from engine.paged import PagedKVPool
+from engine.quant import weight_bytes
 
 
 def main() -> None:
@@ -39,12 +40,14 @@ def main() -> None:
     ap.add_argument("--kv-gib", type=float, default=0.5, help="size of the paged KV pool")
     ap.add_argument("--device", default="auto")
     ap.add_argument("--dtype", default="auto", choices=["auto", "float16", "float32"])
+    ap.add_argument("--quant", default="none", choices=["none", "int8"],
+                    help="int8: int8 weights, compute in --dtype (engine/quant.py)")
     args = ap.parse_args()
 
     device = pick_device(args.device)
     dtype = pick_dtype(args.dtype, device)
     cfg = AutoConfig.from_pretrained(args.model)
-    model = load_pretrained(args.model, dtype, device)
+    model = load_pretrained(args.model, dtype, device, quant=None if args.quant == "none" else args.quant)
     c = model.cfg
     per_token = PagedKVPool.bytes_per_token(c.num_layers, c.num_kv_heads, c.head_dim, dtype)
     num_blocks = int(args.kv_gib * 2**30) // (per_token * args.block_size)
@@ -92,6 +95,7 @@ def main() -> None:
         "config": {**vars(args), "dtype": str(dtype), "num_blocks": num_blocks,
                    "generation": {"do_sample": False, "repetition_penalty": 1.0, "eos": "ignored"}},
         "memory": {
+            "weights_gib": round(weight_bytes(model)["total"] / 2**30, 3),
             "kv_pool_gib": round(engine.pool.nbytes() / 2**30, 3),
             **({"peak_allocated_gib": round(torch.cuda.max_memory_allocated(device) / 2**30, 3)}
                if device.type == "cuda" else {}),

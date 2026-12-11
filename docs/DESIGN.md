@@ -53,9 +53,10 @@ each of them **one** new token.
 | `engine/paged.py` | `PagedKVPool` (the K/V tensors), `build_batch` (packs one step), `PagedBatch` and `SeqSlice` (what each step needs to know). |
 | `engine/model.py` | The model: Qwen2/Llama layers, a contiguous-cache path used as reference, the paged path used by the engine, and HF weight loading. |
 | `engine/engine.py` | `LLMEngine`: the loop joining scheduler, pool and model. |
+| `engine/quant.py` | INT8 weight-only quantization: `Int8Linear`, `Int8Embedding`, `Int8LMHead`, `quantize_model`, `weight_bytes`. |
 | `server/` | `async_engine.py` (one background thread owns the engine), `app.py` (FastAPI: `/generate`, `/health`, `/stats`), `__main__.py` (`python -m server`). |
 | `benchmarks/` | `baseline_hf.py` (HF `generate()`), `engine_bench.py` (this engine), `common.py` (shared workload, metrics, JSON output), `online.py` + `online_bench.py` (requests arriving over time), `server_load.py` (load test over HTTP). |
-| `scripts/` | `verify_against_hf.py` (real-model correctness), `profile_step.py`, `gpu_microbench.py`, `summarize_results.py`, `check_env.py`, `fix_hf_cache_links.py`. |
+| `scripts/` | `verify_against_hf.py` (real-model correctness), `quant_eval.py` (memory and perplexity), `profile_step.py`, `gpu_microbench.py`, `summarize_results.py`, `check_env.py`, `fix_hf_cache_links.py`. |
 
 ## 3. Using the engine
 
@@ -173,8 +174,10 @@ token ids → embedding → [ RMSNorm → attention (RoPE, GQA) → + residual
 - **Qwen2 vs Llama.** Qwen2 has biases on the q/k/v projections and shares the embedding matrix with
   `lm_head`; Llama has neither. `ModelConfig.from_hf` reads this from the checkpoint's config.
 - **Weight loading** maps HF parameter names one to one and stops on any missing, unexpected or
-  mis-shaped tensor. `load_pretrained` builds the model on the CPU first, so the GPU only ever holds
-  one copy of the weights.
+  mis-shaped tensor. The model's structure is built on PyTorch's `meta` device (no memory) and then
+  *adopts* the checkpoint's tensors (`load_state_dict(assign=True)`) instead of copying them, so loading
+  never holds two full copies of the weights. `load_pretrained` prepares everything on the CPU, so the
+  GPU only ever receives the final weights — already quantized when `quant="int8"` (§12).
 
 ### Paged attention (`Attention.forward_paged`)
 
@@ -264,9 +267,46 @@ step at once) are the next speed lever.
 
 Start it with `python -m server --dtype float32` (binds to 127.0.0.1:8000 by default).
 
-## 12. Known limitations
+## 12. INT8 weights (`engine/quant.py`)
+
+**Why.** Qwen2.5-1.5B has 1.54 billion parameters: about 6.2 GB in fp32 and 3.1 GB in fp16, against about
+3.2 GiB of free VRAM — and fp16 is the slow path on this GPU (§10, ADR-009). With int8 weights the whole model
+is about 1.5 GB. The aim is to *fit* the bigger model; speed is measured, not assumed.
+
+**Scheme — symmetric, one scale per output row.**
+```
+scale[j] = max_i |W[j, i]| / 127        q[j, i] = round(W[j, i] / scale[j])  in [-127, 127]
+W[j, i] ≈ q[j, i] × scale[j]            error per weight ≤ scale[j] / 2
+```
+Because each scale belongs to one output row, it can be applied after the matrix multiply:
+`y[j] = scale[j] × (x · q[j, :])`. `Int8Linear` therefore converts its int8 weights to the compute dtype,
+multiplies, and scales the (small) output — the weights are never scaled element by element.
+
+| Part | How it is stored and used |
+|---|---|
+| q, k, v, o projections; MLP gate, up, down | `Int8Linear`: int8 weight, fp32 scale per output row; biases stay in the compute dtype |
+| Embedding table | `Int8Embedding`: int8 rows, one scale per token; a lookup converts only the rows used |
+| Output projection (`lm_head`) | `Int8LMHead`: reads the same int8 table when embeddings are tied (Qwen2.5), converting 16,384 vocabulary rows at a time — the full 151,936 × 1,536 table at once would need ~0.93 GB of temporary fp32 memory |
+| RMSNorm weights | unchanged, in the compute dtype |
+| Activations, KV cache, arithmetic | the compute dtype (fp32 on the GTX 1650) |
+
+**Loading** (`load_pretrained(..., quant="int8")`): the checkpoint is read on the CPU in bfloat16 — Qwen2.5's own
+storage format, so nothing is rounded, at half the memory of fp32 — then quantized layer by layer, in chunks of
+8,192 rows, releasing each float layer as it is replaced. Only the int8 model is copied to the GPU.
+
+**Cost.** Each step converts every int8 weight to fp32 before multiplying, so it moves more memory than fp32
+weights would (one byte read and four written per weight for the conversion, then four read by the matmul).
+On a memory-bound GPU this is expected to be *slower* than fp32 for a model that fits in fp32; the benefit is
+fitting a model that otherwise would not. `scripts/quant_eval.py` and `--quant int8` on the benchmarks measure it.
+
+**Not exact by design.** Unlike every other part of the engine, a quantized model's logits differ from the
+original. Quality is measured as perplexity on WikiText-2. What stays exact is batching: the engine with an int8
+model gives the same tokens as that int8 model decoding each request alone (tests).
+
+## 13. Known limitations
 
 - Greedy decoding only (also in the server).
+- INT8 is weight-only and converts weights to fp32 every step; there is no fused int8 kernel.
 - The server serves one model on one GPU, with no authentication or rate limiting: keep it on 127.0.0.1.
 - A non-streaming request whose client disconnects still runs to completion.
 - Prefill attention loops over prefill requests in Python.

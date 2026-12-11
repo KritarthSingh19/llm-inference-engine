@@ -133,4 +133,5 @@ docs/          the documents below
 
 Done: own model, paged KV cache, continuous-batching engine, benchmarks (offline and with requests arriving
 over time), profiling-driven optimisation, streaming HTTP server with a GPU load test.
-Next: INT8 weights to fit Qwen2.5-1.5B (week 6), reducing the server's HTTP overhead, CUDA graphs.
+Built, GPU runs pending: INT8 weight-only quantization to fit Qwen2.5-1.5B, with a perplexity check (week 6).
+Next: ablations, plots and the final write-up (week 8); reducing the server's HTTP overhead; CUDA graphs.

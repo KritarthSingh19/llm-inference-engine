@@ -1,7 +1,7 @@
 """Summarise benchmark JSONs in results/: group identical configurations, show spread.
 
-Runs are grouped only if they share the configuration (system, concurrency, dtype,
-workload, arrival rate) AND the code (git commit, ignoring a '-dirty' suffix) - so a
+Runs are grouped only if they share the configuration (system, model, quantization,
+concurrency, dtype, workload, arrival rate) AND the code (git commit, ignoring a '-dirty' suffix) - so a
 code change shows up as a new row, never as "run-to-run spread". Each group shows the
 number of runs, the mean and the min-max range.
 Output is a markdown table ready to paste into docs.
@@ -43,15 +43,18 @@ def group_key(d: dict) -> Optional[Tuple]:
     dtype = str(c.get("dtype", "")).replace("torch.", "")
     workload = (c.get("num_requests"), c.get("prompt_len"), c.get("min_new"), c.get("max_new"), c.get("seed"))
     commit = str(d.get("git_commit", "unknown")).replace("-dirty", "")
+    model = str(c.get("model", "")).split("/")[-1]
+    quant = c.get("quant", "none") or "none"
     if bench == "baseline_hf":
         system = f"HF {c.get('mode')}"
         conc = c.get("effective_batch")
-        return ("offline", system, conc, dtype, workload, None, commit)
+        return ("offline", system, conc, dtype, workload, None, commit, model, "none")
     if bench == "engine":
-        return ("offline", "Engine", c.get("max_num_seqs"), dtype, workload, None, commit)
+        return ("offline", "Engine", c.get("max_num_seqs"), dtype, workload, None, commit, model, quant)
     if bench.startswith("online_"):
         system = "Engine" if bench == "online_engine" else "HF static"
-        return ("online", system, c.get("max_concurrency"), dtype, workload, c.get("rate"), commit)
+        return ("online", system, c.get("max_concurrency"), dtype, workload, c.get("rate"), commit, model,
+                quant if bench == "online_engine" else "none")
     return None
 
 
@@ -84,14 +87,14 @@ def load(paths: Iterable[Path], since: str, dtype: Optional[str], kind: Optional
 
 def table(groups: Dict[Tuple, List[dict]], kind: str) -> str:
     cols = OFFLINE_COLS if kind == "offline" else ONLINE_COLS
-    head = ["System", "Concurrency", "dtype", "Commit"] + (["Rate req/s"] if kind == "online" else [])
+    head = ["System", "Model", "Weights", "Concurrency", "dtype", "Commit"] + (["Rate req/s"] if kind == "online" else [])
     head += ["Runs"] + [label for _, label in cols]
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     keys = sorted((k for k in groups if k[0] == kind),
-                  key=lambda k: (str(k[4]), k[3], k[5] or 0, k[2] or 0, k[1], k[6]))
+                  key=lambda k: (str(k[4]), k[7], k[8], k[3], k[5] or 0, k[2] or 0, k[1], k[6]))
     for k in keys:
         runs = groups[k]
-        row = [k[1], str(k[2]), k[3], k[6]] + ([f"{k[5]:g}"] if kind == "online" else [])
+        row = [k[1], k[7], k[8], str(k[2]), k[3], k[6]] + ([f"{k[5]:g}"] if kind == "online" else [])
         row.append(str(len(runs)))
         row += [fmt([r["metrics"][key] for r in runs], key) for key, _ in cols]
         lines.append("| " + " | ".join(row) + " |")
@@ -119,7 +122,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.files:
         print()
         for k, runs in sorted(groups.items(), key=lambda kv: str(kv[0])):
-            print(f"{k[1]} c={k[2]} {k[3]} @{k[6]}" + (f" rate={k[5]:g}" if k[5] else "") + ": "
+            print(f"{k[1]} {k[7]} {k[8]} c={k[2]} {k[3]} @{k[6]}" + (f" rate={k[5]:g}" if k[5] else "") + ": "
                   + ", ".join(r["_file"] for r in runs))
     return 0
 

@@ -29,7 +29,7 @@ class LLMEngine:
         self.model = model
         self.pool = model.new_paged_pool(num_blocks, block_size)
         self.scheduler = Scheduler(self.pool.allocator, max_num_seqs, max_num_batched_tokens)
-        self.device = model.embed_tokens.weight.device
+        self.device = model.device
         # counters for benchmarks
         self.num_steps = 0
         self.num_preemptions = 0

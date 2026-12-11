@@ -1,5 +1,5 @@
 # Install torch separately with the right CUDA build on the Windows box, e.g.:
-#   pip install torch --index-url https://download.pytorch.org/whl/cu121
+#   pip install torch --index-url https://download.pytorch.org/whl/cu126
 torch>=2.5   # SDPA enable_gqa
 transformers>=4.56   # needs the `dtype=` argument
 accelerate>=0.30
@@ -8,3 +8,4 @@ uvicorn>=0.29
 httpx>=0.27
 numpy>=1.26
 pytest>=8.0
+datasets>=2.18   # WikiText-2 for scripts/quant_eval.py (week 6)

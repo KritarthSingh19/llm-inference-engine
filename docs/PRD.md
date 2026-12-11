@@ -135,7 +135,7 @@ No numeric speed-up target was fixed in advance.
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Online results are single runs at four rates | Their run-to-run variation is unknown | Repeat the online runs before quoting exact multiples; quote ranges until then |
-| Prompts are random tokens | Speed results are valid; output quality is not measured | Add a quality check on real text before INT8 claims |
+| Prompts are random tokens | Speed results are valid; output quality is not measured | `scripts/quant_eval.py` measures perplexity on WikiText-2 before any INT8 claim |
 | Only 3 runs per offline configuration; the engine varies 6–9% between runs and sped up from round to round | The true mean speed-up is uncertain within roughly the reported range | Quote means with ranges; run more repeats and look for the cause of the engine's variation |
 | INT8 may be slower on this GPU | fp32 matmul is the fast path; converting INT8 weights adds work | Frame week 6 as "fit a bigger model" and report speed honestly |
 | CPU work now about equals GPU time per step | Further GPU-side gains are capped | CUDA graphs for decode steps |

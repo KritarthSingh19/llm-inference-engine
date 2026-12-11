@@ -260,15 +260,23 @@ class Transformer(nn.Module):
         if cfg.tie_word_embeddings:
             self.lm_head.weight = self.embed_tokens.weight
 
+    @property
+    def device(self) -> torch.device:
+        """Where the model runs. Read from the final norm, which is never quantized."""
+        return self.norm.weight.device
+
+    @property
+    def dtype(self) -> torch.dtype:
+        """Compute dtype of activations and KV cache (INT8 weights are converted to this)."""
+        return self.norm.weight.dtype
+
     def new_cache(self, batch: int, max_len: int) -> ContiguousKVCache:
-        p = self.embed_tokens.weight
-        return ContiguousKVCache(self.cfg, batch, max_len, p.dtype, p.device)
+        return ContiguousKVCache(self.cfg, batch, max_len, self.dtype, self.device)
 
     def new_paged_pool(self, num_blocks: int, block_size: int) -> PagedKVPool:
-        p = self.embed_tokens.weight
         c = self.cfg
         return PagedKVPool(c.num_layers, c.num_kv_heads, c.head_dim, num_blocks, block_size,
-                           p.dtype, p.device)
+                           self.dtype, self.device)
 
     @torch.inference_mode()
     def forward_paged(self, batch: PagedBatch, pool: PagedKVPool, last_only: bool = False) -> torch.Tensor:
@@ -316,7 +324,11 @@ _HF_PREFIX = "model."
 
 
 def load_state_from_hf(model: Transformer, hf_state: Dict[str, torch.Tensor]) -> None:
-    """Copy HF Qwen2/Llama weights into `model`. Strict: every tensor must match."""
+    """Put HF Qwen2/Llama weights into `model`. Strict: every tensor must match.
+
+    The HF tensors are *adopted* (load_state_dict(assign=True)), not copied, so `model`
+    may be built on the meta device and no second copy of the weights is ever made.
+    """
     own = model.state_dict()
     mapped: Dict[str, torch.Tensor] = {}
     for name, tensor in hf_state.items():
@@ -337,30 +349,55 @@ def load_state_from_hf(model: Transformer, hf_state: Dict[str, torch.Tensor]) ->
     for k, t in mapped.items():
         if own[k].shape != t.shape:
             raise ValueError(f"shape mismatch for {k}: ours {tuple(own[k].shape)} vs HF {tuple(t.shape)}")
-    model.load_state_dict(mapped, strict=False)  # strict check done above (tied lm_head excluded)
+    model.load_state_dict(mapped, strict=False, assign=True)  # strict check done above
+    if model.cfg.tie_word_embeddings:  # assign replaced embed_tokens.weight: tie lm_head to it again
+        model.lm_head.weight = model.embed_tokens.weight
 
 
 def from_hf_model(hf_model, dtype: Optional[torch.dtype] = None, device=None) -> Transformer:
-    """Build our Transformer from an already-loaded HF model (weights copied)."""
+    """Build our Transformer from an already-loaded HF model, sharing its weight tensors.
+
+    The structure is created on the meta device (no memory), then the HF tensors are
+    adopted. Without this, loading Qwen2.5-1.5B made a second full fp32 copy (~6 GB of
+    RAM) next to the checkpoint. Converting dtype or device afterwards copies as usual;
+    if neither changes, the two models share storage (weights are never modified).
+    """
     cfg = ModelConfig.from_hf(hf_model.config)
-    model = Transformer(cfg)
+    with torch.device("meta"):
+        model = Transformer(cfg)
     load_state_from_hf(model, hf_model.state_dict())
+    model.rotary = RotaryEmbedding(cfg.head_dim, cfg.rope_theta)  # its buffer was created on meta
+    leftover = [n for n, t in list(model.named_parameters()) + list(model.named_buffers()) if t.is_meta]
+    if leftover:
+        raise RuntimeError(f"tensors not loaded from the checkpoint: {leftover[:5]}")
     p = next(hf_model.parameters())
     return model.to(dtype=dtype or p.dtype, device=device or p.device).eval()
 
 
-def load_pretrained(model_id: str, dtype: torch.dtype, device) -> Transformer:
-    """Load a HF checkpoint on CPU, convert, then move to `device`.
+def load_pretrained(model_id: str, dtype: torch.dtype, device, quant: Optional[str] = None) -> Transformer:
+    """Load a HF checkpoint on the CPU, convert it, then move it to `device`.
 
-    Loading on CPU first keeps peak GPU memory = one copy of the weights,
-    which matters on a 4 GB card.
+    dtype: compute dtype (activations, KV cache; weights too unless quantized).
+    quant: None, or "int8" for int8 weights (engine/quant.py).
+
+    Everything is prepared on the CPU first, so the GPU only ever receives the final
+    weights - one copy, already quantized if requested. For int8 the checkpoint is read
+    in bfloat16 (Qwen2.5's own storage format: no rounding, half the RAM of fp32) and
+    quantized layer by layer.
     """
     from transformers import AutoModelForCausalLM
 
-    hf = AutoModelForCausalLM.from_pretrained(model_id, dtype=dtype)
-    model = from_hf_model(hf, dtype=dtype, device="cpu")
-    del hf
-    return model.to(device)
+    if quant not in (None, "int8"):
+        raise ValueError(f"unknown quant {quant!r}; use None or 'int8'")
+    load_dtype = torch.bfloat16 if quant == "int8" else dtype
+    hf = AutoModelForCausalLM.from_pretrained(model_id, dtype=load_dtype)
+    model = from_hf_model(hf, dtype=load_dtype, device="cpu")
+    del hf  # our model holds the only references to the weights now
+    if quant == "int8":
+        from engine.quant import quantize_model
+
+        quantize_model(model, compute_dtype=dtype)
+    return model.to(device=device, dtype=dtype)
 
 
 @torch.inference_mode()
@@ -386,7 +423,7 @@ def paged_greedy_generate(model: Transformer, prompts: List[List[int]], max_new_
     Blocks are reserved step by step as each sequence grows and released at the
     end, so a pool passed in comes back with every block free.
     """
-    device = model.embed_tokens.weight.device
+    device = model.device
     if pool is None:
         need = sum(-(-(len(p) + max_new_tokens) // block_size) for p in prompts)
         pool = model.new_paged_pool(need, block_size)

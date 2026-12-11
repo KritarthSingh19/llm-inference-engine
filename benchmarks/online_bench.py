@@ -59,8 +59,12 @@ def main() -> None:
     ap.add_argument("--kv-gib", type=float, default=0.5)
     ap.add_argument("--device", default="auto")
     ap.add_argument("--dtype", default="auto", choices=["auto", "float16", "float32"])
+    ap.add_argument("--quant", default="none", choices=["none", "int8"],
+                    help="int8: int8 weights, compute in --dtype (engine/quant.py)")
     args = ap.parse_args()
 
+    if args.system == "hf" and args.quant != "none":
+        raise SystemExit("--quant applies to this engine only; the HF baseline always runs unquantized")
     rates = [float(r) for r in args.rates.split(",")]
     device = pick_device(args.device)
     dtype = pick_dtype(args.dtype, device)
@@ -74,7 +78,7 @@ def main() -> None:
         from engine.model import load_pretrained
         from engine.paged import PagedKVPool
 
-        model = load_pretrained(args.model, dtype, device)
+        model = load_pretrained(args.model, dtype, device, quant=None if args.quant == "none" else args.quant)
         c = model.cfg
         per_token = PagedKVPool.bytes_per_token(c.num_layers, c.num_kv_heads, c.head_dim, dtype)
         num_blocks = int(args.kv_gib * 2**30) // (per_token * args.block_size)

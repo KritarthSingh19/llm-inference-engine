@@ -347,3 +347,38 @@ latency is 42–58% lower. This comparison handicaps the engine: the HF figures 
 **Cancellation.** With `--cancel-fraction 0.25` at 2 req/s, 12 of 64 clients hung up after a few tokens. All 52
 others completed; afterwards the server had all 1,365 KV blocks free (`memory_returned: true`). The completed requests'
 median time to first token was 0.145 s (`server_load_r2_20261211-164237.json`).
+
+## 13. INT8 weights — memory, quality and speed (week 6)
+
+**Status: built and unit-tested; not yet run on the GPU. No numbers yet.**
+
+Four configurations, one per run (they do not fit in 4 GB together):
+
+| Model | Weights | Compute | Expected to fit? |
+|---|---|---|---|
+| Qwen2.5-0.5B-Instruct | fp32 | fp32 | yes (the headline configuration) |
+| Qwen2.5-0.5B-Instruct | int8 | fp32 | yes |
+| Qwen2.5-1.5B-Instruct | fp16 | fp16 | barely: ~2.9 GiB of weights in ~3.2 GiB free; may run out of memory |
+| Qwen2.5-1.5B-Instruct | int8 | fp32 | yes: ~1.5 GB of weights |
+
+**Quality — `scripts/quant_eval.py`.** Perplexity on the WikiText-2 test split (first 32,768 tokens, windows of
+256 tokens; lower is better), plus greedy outputs for three fixed prompts. `--compare-to` reports how many greedy
+tokens match an earlier run of the same model unquantized. It also records weight memory (int8 and float parts)
+and peak GPU memory.
+
+**Speed — the existing benchmarks with `--quant int8`.** `engine_bench.py` (offline, same 64 requests) and
+`online_bench.py --system engine`. `weights_gib` is recorded in every engine result.
+
+```powershell
+pip install datasets
+python scripts/quant_eval.py --model Qwen/Qwen2.5-0.5B-Instruct --dtype float32
+python scripts/quant_eval.py --model Qwen/Qwen2.5-0.5B-Instruct --dtype float32 --quant int8 --compare-to results\quant_eval_qwen25-05b-instruct_none_<timestamp>.json
+python scripts/quant_eval.py --model Qwen/Qwen2.5-1.5B-Instruct --dtype float16
+python scripts/quant_eval.py --model Qwen/Qwen2.5-1.5B-Instruct --dtype float32 --quant int8 --compare-to results\quant_eval_qwen25-15b-instruct_none_<timestamp>.json
+python -m benchmarks.engine_bench --max-num-seqs 32 --dtype float32 --quant int8
+python -m benchmarks.engine_bench --max-num-seqs 32 --dtype float32 --quant int8 --model Qwen/Qwen2.5-1.5B-Instruct
+python -m benchmarks.engine_bench --max-num-seqs 32 --dtype float16 --model Qwen/Qwen2.5-1.5B-Instruct --kv-gib 0.1
+```
+
+The last command is the fp16 1.5B reference, with a smaller KV pool so it has a chance to fit; if it runs out of
+memory, that result is itself the reason INT8 exists here.

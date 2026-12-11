@@ -31,12 +31,14 @@ def main() -> None:
     ap.add_argument("--kv-gib", type=float, default=0.5)
     ap.add_argument("--device", default="auto")
     ap.add_argument("--dtype", default="auto", choices=["auto", "float16", "float32"])
+    ap.add_argument("--quant", default="none", choices=["none", "int8"],
+                    help="int8: int8 weights, compute in --dtype (engine/quant.py)")
     args = ap.parse_args()
 
     device = pick_device(args.device)
     dtype = pick_dtype(args.dtype, device)
     tokenizer = AutoTokenizer.from_pretrained(args.model)
-    model = load_pretrained(args.model, dtype, device)
+    model = load_pretrained(args.model, dtype, device, quant=None if args.quant == "none" else args.quant)
     c = model.cfg
     per_token = PagedKVPool.bytes_per_token(c.num_layers, c.num_kv_heads, c.head_dim, dtype)
     num_blocks = int(args.kv_gib * 2**30) // (per_token * args.block_size)
@@ -47,7 +49,7 @@ def main() -> None:
     engine = LLMEngine(model, num_blocks=num_blocks, block_size=args.block_size,
                        max_num_seqs=args.max_num_seqs, max_num_batched_tokens=args.max_num_batched_tokens)
     engine.generate([[1, 2, 3, 4]], 4)  # warm-up (CUDA kernels) before accepting requests
-    info = {"model": args.model, "dtype": str(dtype), "vocab_size": c.vocab_size,
+    info = {"model": args.model, "dtype": str(dtype), "quant": args.quant, "vocab_size": c.vocab_size,
             "max_num_seqs": args.max_num_seqs, "block_size": args.block_size,
             "git_commit": git_commit(), "env": environment(device)}
     print(f"serving {args.model} on http://{args.host}:{args.port}  dtype={dtype} "

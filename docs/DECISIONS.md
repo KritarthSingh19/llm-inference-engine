@@ -23,6 +23,7 @@ Entries are never deleted; a decision that is replaced is marked *Superseded*.
 | [013](#adr-013--online-benchmark-naive-hf-server-as-the-baseline-generous-ttft-for-hf) | Online benchmark: naive HF server as the baseline, generous TTFT for HF | 2026-12-11 | Accepted |
 | [014](#adr-014--tie-every-result-to-the-exact-code-that-produced-it) | Tie every result to the exact code that produced it | 2026-12-11 | Accepted |
 | [015](#adr-015--server-one-thread-owns-the-engine-requests-talk-to-it-through-queues) | Server: one thread owns the engine; requests talk to it through queues | 2026-12-11 | Accepted |
+| [016](#adr-016--int8-weight-only-one-scale-per-output-row-compute-in-fp32) | INT8: weight-only, one scale per output row, compute in fp32 | 2026-12-11 | Accepted — GPU results pending |
 
 ---
 
@@ -248,3 +249,27 @@ request whose client disconnects still runs to completion.
 **Measured cost.** Under load on the GTX 1650, the server's median time to first token was 0.140–0.142 s, 15–33 ms
 more than the same engine in-process, with 6.4–13.0% lower throughput (BENCHMARKING §12.1). The in-process design
 keeps that overhead small; where it goes exactly has not been measured yet.
+
+## ADR-016 — INT8: weight-only, one scale per output row, compute in fp32
+**Context.** Qwen2.5-1.5B does not fit in fp32 on the 4 GB GPU and only barely in fp16, which is the slow path on
+Turing (ADR-009). There is no int8 matmul kernel to use from plain PyTorch on this GPU without custom code.
+
+**Decision.** Store the seven projections per layer, the embedding table and `lm_head` as int8 with one fp32
+scale per output row (symmetric, `max|row| / 127`). Each forward converts the int8 weights to the compute dtype
+(fp32), multiplies, and applies the scale to the output. Activations and the KV cache stay in the compute dtype.
+When embeddings are tied, the embedding and `lm_head` share one int8 table, and `lm_head` converts it 16,384 rows
+at a time. Loading reads the checkpoint in bfloat16 on the CPU, quantizes layer by layer, and copies only the int8
+model to the GPU.
+
+**Alternatives.** Per-tensor scales (simpler, but one large weight wastes the range of a whole matrix); int8
+activations too (needs calibration and int8 kernels); bitsandbytes `Linear8bitLt` (an outside library whose
+mixed-precision path is slow on small batches and would hide the method this project is meant to show); fp16
+compute (slower on this GPU).
+
+**Evidence so far.** `tests/test_quant.py`: per-weight error within half a step; logits within cosine 0.99 of fp32
+on tiny models; batching still exact with an int8 model. GPU memory, perplexity and speed: not yet measured
+(BENCHMARKING §13).
+
+**Consequences.** Expected to make Qwen2.5-0.5B *slower* than fp32, because each step reads the int8 weights and
+writes and reads an fp32 copy; the point is fitting the 1.5B model. A fused int8 kernel would remove that cost and
+is out of scope. Quality is reported as perplexity, not assumed.
