@@ -17,9 +17,10 @@ Each link is tested separately, so a failure points to one component.
 pytest -q          # inside the project's virtual environment
 ```
 
-There are **93 test runs**. The first 73 pass on the Mac (about 3 seconds) and on the Windows laptop
-(about 8 seconds) at commit `49d64b6`. The 20 server tests added afterwards pass in the development sandbox
-(the 18 that need no PyTorch); the full suite still has to be run on the Mac and on Windows.
+There are **94 test runs**. At commit `8e26be0`, 93 passed on the Mac; on Windows one failed — the load
+client could send a request a few milliseconds before its scheduled time, because asyncio's timer on Windows
+ticks only every ~15 ms. That is fixed (`wait_until` in `benchmarks/server_load.py`) and covered by the 94th
+test; the full suite has to be rerun on both machines.
 
 Tests that need PyTorch use `pytest.importorskip`, so a machine without it skips them instead of failing.
 
@@ -37,9 +38,9 @@ values, so those parts of the code are genuinely exercised rather than multiplie
 | `test_engine.py` | 8 (all on both models) | 16 | yes |
 | `test_online.py` | 5 | 5 | 1 of them |
 | `test_summarize_results.py` | 5 | 5 | no |
-| `test_server.py` | 13 (one runs 6 cases) | 18 | no |
+| `test_server.py` | 14 (one runs 6 cases) | 19 | no |
 | `test_server_model.py` | 2 | 2 | yes |
-| **Total** | **64** | **93** | |
+| **Total** | **65** | **94** | |
 
 ## 2. What each file proves
 
@@ -128,7 +129,9 @@ instead of a model, so every output is known) and FastAPI's test client:
 - `/health` and `/stats` report correctly, and a failure inside the engine thread reaches waiting clients as an
   error event and turns `/health` to 503;
 - the detokenizer holds back a partial character until it is complete;
-- the load-test client measures every request and confirms memory was returned.
+- the load-test client measures every request and confirms memory was returned;
+- the load-test client never sends a request early, even when the timer wakes 20 ms too soon (as asyncio's
+  timer can on Windows).
 
 **`test_server_model.py`** — the real engine (tiny model) behind the server: outputs over HTTP, streamed and not,
 are identical to greedy decoding, and six concurrent requests with more requests than batch slots all stay exact.

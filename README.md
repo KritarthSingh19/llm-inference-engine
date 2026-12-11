@@ -111,7 +111,7 @@ engine/        block_allocator.py · scheduler.py · paged.py · model.py · eng
 server/        async_engine.py (engine thread) · app.py (FastAPI) · __main__.py (python -m server)
 benchmarks/    baseline_hf.py · engine_bench.py · online_bench.py (requests over time) · server_load.py (HTTP load test) · common.py
 scripts/       verify_against_hf.py · profile_step.py · gpu_microbench.py · summarize_results.py · check_env.py · fix_hf_cache_links.py
-tests/         93 tests, no GPU or download needed
+tests/         94 tests, no GPU or download needed
 results/       benchmark JSON files — the only source of reported numbers
 docs/          the documents below
 ```

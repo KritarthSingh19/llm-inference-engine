@@ -32,10 +32,22 @@ import httpx
 from benchmarks.online import RequestRecord, make_arrivals, summarize
 
 
+async def wait_until(target: float, sleep=asyncio.sleep) -> None:
+    """Sleep until time.perf_counter() >= target.
+
+    asyncio's timer follows the event loop's clock, which on Windows ticks only
+    every ~15 ms, so one asyncio.sleep() can wake a few ms EARLY by perf_counter.
+    A request sent early would make its measured latency look better than it is,
+    so keep sleeping the remainder until the precise clock really reaches target.
+    """
+    while (remaining := target - time.perf_counter()) > 0:
+        await sleep(remaining)
+
+
 async def one_request(client: httpx.AsyncClient, url: str, prompt: List[int], max_tokens: int,
                       rec: RequestRecord, t0: float, cancel_after: Optional[int]) -> str:
     """Send one streaming request at its arrival time; fill in rec. Returns its outcome."""
-    await asyncio.sleep(max(0.0, t0 + rec.arrival - time.perf_counter()))
+    await wait_until(t0 + rec.arrival)
     tokens = 0
     payload = {"prompt_token_ids": prompt, "max_tokens": max_tokens, "stream": True, "ignore_eos": True}
     async with client.stream("POST", f"{url}/generate", json=payload) as r:

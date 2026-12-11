@@ -314,3 +314,24 @@ def test_load_client_measures_all_requests_and_checks_memory():
     assert res["metrics"]["useful_output_tokens"] == sum(lens)
     assert all(r["outcome"] == "completed" and r["arrival"] <= r["first_token"] <= r["finish"]
                for r in res["requests"])
+
+
+def test_wait_until_never_returns_early_even_with_a_coarse_timer():
+    """Windows' asyncio timer can wake ~15 ms early; the client must not send requests early."""
+    import time as _time
+    from benchmarks.server_load import wait_until
+
+    calls = []
+
+    async def coarse_sleep(seconds):          # wakes 20 ms early, like a coarse event-loop clock
+        calls.append(seconds)
+        await asyncio.sleep(max(0.0, seconds - 0.02))
+
+    async def main():
+        target = _time.perf_counter() + 0.05
+        await wait_until(target, sleep=coarse_sleep)
+        return _time.perf_counter() - target
+
+    late_by = asyncio.run(main())
+    assert late_by >= 0
+    assert len(calls) >= 2                     # it noticed the early wake-up and slept again

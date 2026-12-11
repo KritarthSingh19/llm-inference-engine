@@ -50,7 +50,7 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
    - ⬜ Find why the engine's throughput varies 6–9% between runs and rose each round; add more repeats.
    - ⬜ Repeat the online runs (currently one per rate).
 3. **Week 7 — server built 2026-12-11.** `python -m server`; 20 tests (DESIGN §11, ADR-015).
-   - ⬜ Run `pytest -q` (93 tests) on the Mac and Windows.
+   - ⬜ Run `pytest -q` (94 tests) on the Mac and Windows.
    - ⬜ Load test on the GTX 1650 at rates 1–4, plus a run with cancelled clients (BENCHMARKING §12).
 4. **Speed (optional).** CUDA graphs for decode steps: CPU work per step is now about equal to GPU time.
    Smaller win: store K/V in the layout decode attention needs, removing ~2.7 ms/step of copies.
