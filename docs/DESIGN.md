@@ -1,0 +1,238 @@
+# Design — llm-inference-engine
+
+How the engine works, as of commit `88b3f22` (2026-12-11).
+*Why* each choice was made, with evidence, is in [DECISIONS.md](DECISIONS.md).
+
+## 0. Terms used in this document
+
+| Term | Meaning |
+|---|---|
+| **Prefill** | Running a request's whole prompt through the model once, to produce its first output token. |
+| **Decode** | Producing one more token for a request that is already running. Most steps are decode steps. |
+| **KV cache** | For every token already processed, each layer keeps its attention *keys* and *values* so they are not recomputed. Decoding reads it; it grows by one token per step. |
+| **Block** | A fixed-size chunk of KV cache holding 16 tokens (`block_size`). |
+| **Block table** | The ordered list of block ids belonging to one request. |
+| **Continuous batching** | Rebuilding the batch at every step: finished requests leave, waiting ones join. |
+| **Preemption** | Taking a running request's memory back when the pool is full; here it is later *recomputed*. |
+| **GQA** | Grouped-query attention: several query heads share one key/value head (Qwen2.5-0.5B: 14 query heads, 2 KV heads, so 7 share each). |
+| **Step** | One call to `LLMEngine.step()`: one scheduling decision and one model forward pass. |
+| **Concurrency** | The maximum number of requests running at the same time (`max_num_seqs`; for HF static, the batch size). |
+
+## 1. Overview
+
+```
+  add_request ─►  waiting queue
+                       │
+          ┌────────────▼─────────────┐   reserves / frees blocks   ┌────────────────┐
+  step ─► │ Scheduler.schedule()     │◄───────────────────────────►│ BlockAllocator │
+          │ who decodes, who prefills│                             └────────────────┘
+          └────────────┬─────────────┘                                     │ block ids
+                       ▼                                                   ▼
+          ┌──────────────────────────┐   reads / writes K,V   ┌───────────────────────┐
+          │ build_batch()            │ ─────────────────────► │ PagedKVPool           │
+          │ pack all new tokens,     │                        │ one K and V tensor    │
+          │ no padding               │                        │ per layer             │
+          └────────────┬─────────────┘                        └───────────▲───────────┘
+                       ▼                                                  │
+          ┌──────────────────────────┐                                    │
+          │ Transformer.forward_paged├────────────────────────────────────┘
+          └────────────┬─────────────┘
+                       ▼
+               argmax (greedy) ──► Scheduler.append_token ──► finished requests free their blocks
+```
+
+Each step does exactly **one** forward pass, for every scheduled request together, and gives
+each of them **one** new token.
+
+## 2. Code map
+
+| File | Contents |
+|---|---|
+| `engine/block_allocator.py` | `BlockAllocator` hands out block ids `0 … num_blocks−1` from a free list and keeps a reference count per block. `BlockTable` is one request's list of blocks and maps a token position to a slot. |
+| `engine/scheduler.py` | `Sequence` (one request: prompt, outputs, status, block table) and `Scheduler` (the batching policy). Plain Python, no PyTorch. |
+| `engine/paged.py` | `PagedKVPool` (the K/V tensors), `build_batch` (packs one step), `PagedBatch` and `SeqSlice` (what each step needs to know). |
+| `engine/model.py` | The model: Qwen2/Llama layers, a contiguous-cache path used as reference, the paged path used by the engine, and HF weight loading. |
+| `engine/engine.py` | `LLMEngine`: the loop joining scheduler, pool and model. |
+| `benchmarks/` | `baseline_hf.py` (HF `generate()`), `engine_bench.py` (this engine), `common.py` (shared workload, metrics, JSON output). |
+| `scripts/` | `verify_against_hf.py` (real-model correctness), `profile_step.py`, `gpu_microbench.py`, `check_env.py`, `fix_hf_cache_links.py`. |
+
+## 3. Using the engine
+
+```python
+import torch
+from engine.model import load_pretrained
+from engine.engine import LLMEngine
+
+model = load_pretrained("Qwen/Qwen2.5-0.5B-Instruct", torch.float32, "cuda")
+engine = LLMEngine(model, num_blocks=1365, block_size=16,
+                   max_num_seqs=32, max_num_batched_tokens=2048)
+
+# Offline: submit everything, run to completion, get token ids back in order.
+outputs = engine.generate([prompt_ids_a, prompt_ids_b], max_new_tokens=[64, 128])
+
+# Step by step (what the benchmark and, later, the server do):
+seq = engine.add_request(prompt_ids_c, max_new_tokens=32)
+while engine.has_unfinished():
+    for finished in engine.step():
+        print(finished.seq_id, finished.output_token_ids)
+```
+
+Prompts are lists of token ids; tokenizing is the caller's job.
+
+## 4. Lifecycle of a request
+
+```
+            admitted (prefill)              EOS or max_new_tokens reached
+  WAITING ───────────────────► RUNNING ─────────────────────────────────► FINISHED
+     ▲                           │  │
+     └──── preempted ────────────┘  └─── abort() ──► ABORTED
+           (blocks freed,
+            back to the FRONT of the queue)
+
+  WAITING ── can never fit (longer than the pool or the token budget) ──► ABORTED
+```
+
+A preempted request keeps every token it has generated. When it is admitted again, its prompt
+**and** those tokens are prefilled together, which rebuilds its KV cache exactly.
+
+## 5. Paged KV cache
+
+**Storage.** Each layer has one pool of token slots, for keys and for values:
+
+```
+pool.k[layer] : [num_blocks × block_size, num_kv_heads, head_dim]        (pool.v identical)
+```
+
+**Addressing.** Token position `p` of a request lives in slot
+
+```
+slot(p) = blocks[p // block_size] × block_size + p % block_size
+```
+
+*Example:* with `block_size = 16` and block table `[7, 2]`, position 3 is slot 7×16 + 3 = 115 and
+position 20 is slot 2×16 + 4 = 36. A request's tokens can sit anywhere in the pool, in any order.
+
+**Growth and release.** A request gets a new block only when its last one is full
+(`BlockTable.ensure_capacity`, which either reserves every block it needs or none). All its blocks
+return to the pool the moment it finishes, is preempted or is aborted. At most `block_size − 1`
+slots per request are unused.
+
+**Reference counts.** The allocator counts owners per block so that blocks could later be shared
+between requests with a common prompt prefix. Nothing shares blocks today.
+
+**Sizing for Qwen2.5-0.5B.** 24 layers × 2 KV heads × 64 values per head × 2 (keys and values)
+= 12,288 bytes per token in fp16, 24,576 in fp32. The benchmark's default 0.5 GiB pool with
+16-token blocks holds 1,365 blocks (21,840 tokens) in fp32. The heaviest benchmark run needs at
+most 32 requests × 384 tokens = 12,288 tokens at once, so it never preempts.
+
+## 6. Scheduling policy (`Scheduler.schedule`)
+
+Each step starts with a token budget of `max_num_batched_tokens` (default 2048). A decode costs
+1 token; a prefill costs the request's full length.
+
+1. **Decode first, oldest request first.** Each running request gets a decode token if a KV slot
+   can be reserved for it. If the pool is full, the **newest** running request is preempted —
+   possibly the one being considered — and the scheduler tries again. Older requests therefore
+   always make progress.
+2. **Then admit waiting requests in arrival order,** while there is room in the batch
+   (`max_num_seqs`, default 32 in the benchmark), token budget and KV space. If the request at the
+   front does not fit, admission stops: a smaller request behind it may not overtake it.
+3. **No admission in a step that preempted.** Memory is tight; admitting would just cause more preemption.
+4. **Abort** a waiting request that could never fit — longer than the token budget or than the whole pool.
+
+**Which KV slots a step writes.** A request with `num_tokens` tokens writes positions
+`0 … num_tokens−1` on prefill, or only position `num_tokens−1` on decode. Either way it needs
+capacity for `num_tokens` tokens. The token produced by the step is appended afterwards.
+
+## 7. One engine step (`LLMEngine.step`)
+
+1. `schedule()` returns this step's prefill list, decode list, and any preempted or aborted requests.
+2. Each scheduled request contributes its new tokens: the whole sequence for a prefill
+   (`all_token_ids`, starting at position 0), or just its last token for a decode
+   (starting at position `num_tokens − 1`).
+3. `build_batch` concatenates them into **one stream of N tokens with no padding** and prepares
+   everything attention needs (§8). It builds this on the CPU and copies it to the GPU in a few transfers.
+4. `forward_paged(..., last_only=True)` computes vocabulary logits only for each request's last new
+   token. The vocabulary has 151,936 entries, so skipping the other positions saves a lot of memory
+   on long prompts.
+5. `argmax` picks one token per request; `append_token` records it. Requests that produced EOS or
+   reached `max_new_tokens` finish and free their blocks immediately, so a waiting request can start
+   in the very next step.
+
+## 8. The model (`engine/model.py`)
+
+```
+token ids → embedding → [ RMSNorm → attention (RoPE, GQA) → + residual
+                          → RMSNorm → SwiGLU MLP → + residual ] × 24 layers → RMSNorm → lm_head → logits
+```
+
+- **RMSNorm** computes its variance in fp32, because squaring fp16 activations can overflow.
+- **Qwen2 vs Llama.** Qwen2 has biases on the q/k/v projections and shares the embedding matrix with
+  `lm_head`; Llama has neither. `ModelConfig.from_hf` reads this from the checkpoint's config.
+- **Weight loading** maps HF parameter names one to one and stops on any missing, unexpected or
+  mis-shaped tensor. `load_pretrained` builds the model on the CPU first, so the GPU only ever holds
+  one copy of the weights.
+
+### Paged attention (`Attention.forward_paged`)
+
+For each layer:
+
+1. Project the packed tokens to queries, keys and values, and apply RoPE using each token's own position.
+2. **Write** every new token's key and value into its slot in the pool.
+3. **Decode requests — all at once.** `build_batch` provides a matrix of slots padded to the longest
+   context in the step (`decode_slots`, shape `[B, max_ctx]`) and a mask that hides the padding
+   (`decode_mask`). Padding points at block 0 and is never attended to. The 7 query heads that share a
+   KV head are treated as 7 rows, so attention becomes two batched matrix multiplies:
+   ```
+   q : [B, 2, 7, 64]    K : [B, 2, 64, ctx]    V : [B, 2, ctx, 64]       (Qwen2.5-0.5B shapes)
+   scores = (q @ K) / √64  →  masked  →  softmax in fp32  →  @ V  →  [B, 2, 7, 64]
+   ```
+4. **Prefill requests — one at a time** (usually only a few per step). Gather the request's keys and
+   values through its block table and call PyTorch's `scaled_dot_product_attention` with a causal mask.
+
+The **contiguous path** (`Attention.forward` with `ContiguousKVCache`) keeps one rectangular buffer per
+batch. The engine never uses it; it is the simple reference the tests compare the paged path against.
+
+## 9. Memory on the GTX 1650 (fp32, Qwen2.5-0.5B, 32 concurrent)
+
+| Item | Size | Source |
+|---|---|---|
+| Free VRAM before loading | 3.22 of 4.00 GiB | `scripts/check_env.py` console output (not saved as a file) |
+| Model weights | 1.84 GiB | `results/baseline_hf_static_20261211-032025.json` → `memory.weights_gib` |
+| Engine KV pool | 0.50 GiB | `results/engine_20261211-034600.json` → `memory.kv_pool_gib` |
+| Engine peak allocated | 2.48 GiB | same file → `memory.peak_allocated_gib` |
+
+Qwen2.5-1.5B needs about 6 GB of weights in fp32 and does not fit — the reason for INT8 in week 6.
+
+## 10. Where the time goes
+
+Measured with `scripts/profile_step.py`: 32 requests running, fp32, decode-only steps after warm-up,
+median of 40 steps; GPU kernel times per step from the PyTorch profiler.
+
+| | Before the attention rewrite | After |
+|---|---|---|
+| Step time | 57.5 ms | **40.5 ms** |
+| Weight matmuls without bias — o_proj, MLP, `lm_head` (`aten::mm`) | 27.1 ms | 27.1 ms |
+| Weight matmuls with bias — q/k/v projections (`aten::addmm`) | 1.5 ms | 1.5 ms |
+| Decode attention kernels | 21.3 ms (fused attention kernel) | 1.4 ms (batched matmuls) |
+| K/V gather from the pool | 1.8 ms | 1.8 ms |
+| K/V layout copies for the matmuls | – | 2.7 ms |
+| Scheduling + batch building + sampling (CPU) | 1.0 ms | 0.9 ms |
+| File | `profile_step_b32_20261211-033552.json` | `profile_step_b32_20261211-034343.json` |
+
+In both, the GPU is busy for practically the whole forward pass. After the rewrite, weight matmuls are
+74% of GPU time. On the CPU side, PyTorch issues about 1,191 GPU kernels per step; under the profiler
+that costs ~16 ms of CPU time per step just to launch them and ~45 ms of CPU time per step in total,
+which is now about as long as the GPU's own work. That is why CUDA graphs (launching a whole recorded
+step at once) are the next speed lever.
+
+## 11. Known limitations
+
+- Greedy decoding only.
+- Prefill attention loops over prefill requests in Python.
+- Decode keys and values are gathered into a padded tensor in every layer and then copied into
+  matmul layout (~2.7 ms per step at 32 requests).
+- No CUDA graphs: ~1,191 kernel launches per decode step.
+- Qwen2 and Llama only; no rope scaling, no sliding-window attention.
+- `--dtype auto` still selects fp16 on CUDA, although fp32 is faster on this GPU. Pass `--dtype float32`.
+- `LLMEngine` has no cancel method yet (the scheduler has one).

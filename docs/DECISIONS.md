@@ -1,0 +1,172 @@
+# Decision log
+
+Each entry records one design decision: the situation, what was decided, the evidence, and what
+follows from it. Files named in *Evidence* are in `results/` unless another folder is given.
+Entries are never deleted; a decision that is replaced is marked *Superseded*.
+
+## Index
+
+| ID | Decision | Date | Status |
+|---|---|---|---|
+| [001](#adr-001--write-our-own-model-instead-of-using-hfs) | Write our own model instead of using HF's | 2026-12-10 | Accepted |
+| [002](#adr-002--paged-kv-cache-with-16-token-blocks) | Paged KV cache with 16-token blocks | 2026-12-10 | Accepted |
+| [003](#adr-003--scheduler-first-come-first-served-decode-first-preempt-the-newest-by-recompute) | Scheduler: first come first served, decode first, preempt the newest by recompute | 2026-12-10 | Accepted |
+| [004](#adr-004--pack-each-step-into-one-batch-with-no-padding) | Pack each step into one batch with no padding | 2026-12-10 | Accepted |
+| [005](#adr-005--force-plain-greedy-decoding-in-every-hf-call) | Force plain greedy decoding in every HF call | 2026-12-10 | Accepted |
+| [006](#adr-006--benchmark-rules) | Benchmark rules | 2026-12-10 | Accepted |
+| [007](#adr-007--attention-for-all-decode-requests-in-one-call-per-layer) | Attention for all decode requests in one call per layer | 2026-12-11 | Accepted (small gain) |
+| [008](#adr-008--measure-before-optimising) | Measure before optimising | 2026-12-11 | Accepted |
+| [009](#adr-009--use-fp32-not-fp16-on-the-gtx-1650) | Use fp32, not fp16, on the GTX 1650 | 2026-12-11 | Accepted — supersedes the original fp16 assumption |
+| [010](#adr-010--decode-attention-as-grouped-batched-matmuls) | Decode attention as grouped batched matmuls | 2026-12-11 | Accepted |
+| [011](#adr-011--two-machines-synced-through-github-models-on-a-shared-ssd) | Two machines synced through GitHub; models on a shared SSD | 2026-12-10 | Accepted |
+
+---
+
+## ADR-001 — Write our own model instead of using HF's
+**Context.** A paged KV cache and continuous batching need full control over where keys and values are
+stored and which tokens attend to which. The Hugging Face model manages its cache internally.
+
+**Decision.** Re-implement the Qwen2/Llama decoder (RMSNorm, rotary position embeddings, grouped-query
+attention, SwiGLU MLP) in `engine/model.py` and load HF weights through a strict name-and-shape mapping.
+Keep a simple contiguous-cache version as the reference to test against.
+
+**Evidence.** On the real checkpoint in fp32, logits are identical to HF
+(`correctness_vs_hf_20261211-034325.json`); `tests/test_model_equivalence.py`.
+
+**Consequences.** Only Qwen2 and Llama are supported. Unsupported configurations raise an error instead
+of producing wrong output.
+
+## ADR-002 — Paged KV cache with 16-token blocks
+**Context.** Reserving one buffer per request, sized for the longest possible answer, wastes memory
+and leaves it fragmented.
+
+**Decision.** Each layer gets one pool of slots, cut into 16-token blocks. Each request holds a list of
+its blocks, gets a new one only when the last is full, and returns them all when it ends.
+
+**Evidence.** `tests/test_paged_attention.py` — scattered blocks, identical results, no leaks;
+paged = contiguous on the real model.
+
+**Consequences.** Attention must collect keys and values through each request's block list.
+The block size has not been tuned yet (planned for week 8).
+
+## ADR-003 — Scheduler: first come first served, decode first, preempt the newest by recompute
+**Context.** When the KV pool fills up, some request has to give its memory back. Two options: copy its
+keys and values to CPU memory and bring them back later, or drop them and recompute them.
+
+**Decision.** Recompute. Free the newest running request's blocks, put it at the front of the queue, and
+when it is readmitted, prefill its prompt together with the tokens it already generated. Also: running
+requests decode before new ones are admitted; admission is strictly first come first served; nothing is
+admitted in a step that preempted; requests that can never fit are aborted.
+
+**Evidence.** `tests/test_scheduler.py`; `tests/test_engine.py::test_tiny_pool_preempts_and_stays_exact`.
+
+**Consequences.** Simple and exact, but recomputing costs prefill time. No benchmark run has preempted
+(`recomputed_tokens = 0` everywhere), so that cost has not been measured under memory pressure.
+
+## ADR-004 — Pack each step into one batch with no padding
+**Context.** Continuous batching mixes prompts (many tokens each) and decodes (one token each) in the same step.
+
+**Decision.** Concatenate the new tokens of all requests into a single sequence, with a small table saying
+where each request's tokens are. Compute vocabulary logits only for each request's last token.
+
+**Evidence.** `test_prefill_and_decode_share_one_step` and `test_last_only_matches_full_logits`;
+`wasted_fraction = 0` in every engine result.
+
+**Consequences.** No compute is spent on padding. Prompt attention is still computed one request at a time.
+
+## ADR-005 — Force plain greedy decoding in every HF call
+**Context.** The first real-model check showed different generated text from HF even though the logits
+matched exactly. The cause: Qwen2.5-Instruct's `generation_config.json` sets `repetition_penalty = 1.1`,
+and HF `generate()` applies it even when sampling is off.
+
+**Decision.** `force_plain_greedy()` replaces the checkpoint's generation settings with library defaults
+and raises an error if any penalty or sampling remains. Every HF result records the value it replaced.
+
+**Evidence.** Every `baseline_hf_*.json` records `replaced_checkpoint_repetition_penalty: 1.1` and
+`repetition_penalty: 1.0`. After the fix, greedy outputs matched HF.
+
+**Consequences.** HF and the engine now do exactly the same work. Without this the comparison would have been unfair.
+
+## ADR-006 — Benchmark rules
+**Decision.**
+- Numbers come only from the GTX 1650 laptop; Mac runs are labelled `dev_only` and kept out of git.
+- All systems run the same seeded workload; end-of-sequence tokens are ignored so token counts are exact.
+- Comparisons use the same dtype and the same maximum number of concurrent requests.
+- Every result records environment, configuration, decoding settings and git commit.
+
+**Evidence.** `useful_output_tokens = 8698` in every comparable run.
+
+**Consequences.** Every claim can be traced to a file. The workload's limits (offline only, one run each,
+random prompts) are listed in [BENCHMARKING.md §9](BENCHMARKING.md#9-limitations).
+
+## ADR-007 — Attention for all decode requests in one call per layer
+**Context.** Engine steps took about 99 ms with 8 requests and 210 ms with 32. The guess was that the
+Python loop calling attention once per request per layer was the main cost.
+
+**Decision.** Compute attention for all decode requests in one padded call per layer, and build the step's
+metadata on the CPU so it reaches the GPU in a few copies.
+
+**Evidence.** fp16, 32 requests: 100.93 → 109.67 tok/s (`engine_20261211-023729.json` →
+`engine_20261211-025920.json`); 8 requests: 71.87 → 72.77 tok/s. Outputs stayed exact.
+
+**Consequences.** Only +1% and +9%. **The guess was mostly wrong**, which led directly to ADR-008.
+The change was kept because it is exact and it made ADR-010 easy.
+
+## ADR-008 — Measure before optimising
+**Context.** ADR-007's small gain showed that guessing where the time went was not working.
+
+**Decision.** Add `scripts/profile_step.py` (time per phase of a step, GPU time from CUDA events, kernel
+counts, operations ranked by GPU time) and `scripts/gpu_microbench.py` (bare matrix multiplies and memory
+bandwidth). Change only what the measurements point at.
+
+**Evidence.** In fp16 with 32 requests, the GPU was busy for practically the whole step, CPU bookkeeping took
+about 1.4 ms, and each matrix multiply took around 1 ms (`profile_step_b32_20261211-030721.json`).
+
+**Consequences.** Led to ADR-009 and ADR-010, which together raised throughput from 109.67 to 420.39 tok/s.
+
+## ADR-009 — Use fp32, not fp16, on the GTX 1650
+**Context.** The project brief assumed fp16 ("fp16 yes, bf16 no" for Turing). The profile showed matrix
+multiplies running far below what the GPU should manage.
+
+**Decision.** Run every GTX 1650 benchmark in fp32, and re-run the HF baseline in fp32 so comparisons stay fair.
+
+**Evidence.** `gpu_microbench_20261211-031553.json`: the GPU ran at full clocks (P0, 1785 MHz core,
+6000 MHz memory) and copied memory at 173 GB/s, yet fp16 matrix multiplies were about 4× slower than fp32
+in every shape (4096³: 0.34 vs 1.62 TFLOP/s). The engine at 32 requests went from 109.67 to 320.66 tok/s;
+HF static at batch 32 from 78.66 to 239.23 tok/s.
+
+**Consequences.** Weights double to about 2 GB. Qwen2.5-1.5B (~6 GB in fp32) no longer fits, so INT8 becomes
+a way to *fit* a bigger model rather than a speed-up. `--dtype auto` still picks fp16 and should change.
+
+**Supersedes** the fp16 assumption in the original brief — right about what the GPU supports, wrong about what is fast.
+
+## ADR-010 — Decode attention as grouped batched matmuls
+**Context.** In fp32 with 32 requests a step took 57.5 ms, of which the fused attention kernel
+(`fmha_cutlassF_f32_aligned_64x64`) took 21.3 ms — 0.89 ms per layer for a single query token per head.
+Reading that layer's keys and values should take about 0.1 ms (an estimate from the bytes involved).
+The kernel processes queries in tiles of 64, so with one query token it does almost all of its work for nothing.
+
+**Decision.** For decode, treat the query heads that share a KV head (7 for Qwen2.5-0.5B) as 7 rows and compute
+attention with two batched matrix multiplies, with the softmax in fp32. Prompts keep using the fused kernel,
+which suits long inputs.
+
+**Evidence.** Decode attention kernels: 21.3 → 1.4 ms per step; whole step 57.5 → 40.5 ms
+(`profile_step_b32_20261211-033552.json` → `profile_step_b32_20261211-034343.json`). Engine at 32 requests:
+320.66 → 420.39 tok/s (`engine_20261211-034600.json`). Still exact (`correctness_vs_hf_20261211-034325.json`).
+
+**Consequences.** Weight matrix multiplies are now 74% of GPU time; copying keys and values into matmul layout
+costs about 2.7 ms per step; CPU work per step now roughly equals GPU time, so the next limit is the CPU
+(CUDA graphs).
+
+## ADR-011 — Two machines synced through GitHub; models on a shared SSD
+**Context.** Code is written on the Mac; numbers must come from the Windows laptop.
+
+**Decision.** A public GitHub repository is the single source. The laptop commits `results/`; the Mac commits
+code and documents; whichever pushes second runs `git pull --rebase` first. The Hugging Face model cache lives
+on the external SSD's exFAT volume `SHARED`, selected with the `HF_HOME` environment variable on both machines.
+
+**Evidence and lesson.** On exFAT, macOS stores links as small "XSym" text files, which Windows reads as plain
+text — transformers then failed with "config.json is not a valid JSON file". `scripts/fix_hf_cache_links.py`
+converts them into real files; new models are downloaded on Windows. Always eject the SSD before unplugging it.
+
+**Consequences.** Every result names the commit it was produced from, and both machines run the same code.

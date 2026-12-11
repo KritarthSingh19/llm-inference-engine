@@ -1,0 +1,135 @@
+# Testing
+
+A faster engine is worthless if it changes the answers. The tests prove the engine produces
+**exactly** what Hugging Face produces, through a chain of equalities:
+
+```
+  HF model  ══  own model,        ══  own model,      ══  engine
+                contiguous cache       paged cache          (continuous batching)
+     [1]                [2]                 [3]                  [4]
+```
+
+Each link is tested separately, so a failure points to one component.
+
+## 1. Running the tests
+
+```bash
+pytest -q          # inside the project's virtual environment
+```
+
+There are **59 tests**. On the Mac they take about 2–3 seconds; on the Windows laptop about 30.
+Last full runs: Mac after the decode-attention rewrite (commit `1421b23`); Windows at commit
+`6337b13`, before that rewrite — on Windows the rewrite was checked with `verify_against_hf.py`
+instead. Running `pytest -q` on Windows again closes that gap.
+
+Tests that need PyTorch use `pytest.importorskip`, so a machine without it skips them instead of failing.
+
+**Tiny models.** The model tests build small randomly initialised Qwen2 and Llama models
+(vocabulary 97, hidden size 64, 2 layers, 4 query heads, 2 KV heads) in fp32 on the CPU, so they need
+no download and no GPU. Their biases and normalisation weights are nudged away from the default
+values, so those parts of the code are genuinely exercised rather than multiplied by 1 or added as 0.
+
+| File | Test functions | Test runs | Needs PyTorch |
+|---|---|---|---|
+| `test_block_allocator.py` | 6 (one runs 5 cases) | 10 | no |
+| `test_scheduler.py` | 10 | 10 | no |
+| `test_model_equivalence.py` | 5 (4 run on both Qwen2 and Llama) | 9 | yes |
+| `test_paged_attention.py` | 8 (all on both models) | 16 | yes |
+| `test_engine.py` | 7 (all on both models) | 14 | yes |
+| **Total** | **36** | **59** | |
+
+## 2. What each file proves
+
+### Building blocks — no PyTorch needed
+
+**`test_block_allocator.py`**
+- Blocks can be allocated until none are left, then all freed again.
+- Freeing a block twice, or freeing an invalid id, is rejected.
+- Reference counts: a shared block is only returned once every owner has freed it.
+- `blocks_needed` rounds up correctly (0, 1, 16, 17 and 33 tokens).
+- A block table maps token positions to the right slots.
+- `ensure_capacity` reserves all the blocks it needs or none — a failed request leaks nothing.
+
+**`test_scheduler.py`**
+- A request goes prefill → decode → finished, and its blocks are freed.
+- An end-of-sequence token stops a request early.
+- A request arriving later joins a batch that is already running (continuous batching).
+- The batch-size limit and the per-step token budget are respected.
+- First come, first served: a small request cannot overtake a large one waiting in front of it.
+- When memory runs out, the **newest** running request is preempted, and everything still finishes.
+- A request that can never fit is aborted; aborting a running request frees its blocks.
+- 50 requests of mixed sizes run to completion with no leaked blocks.
+- Invalid requests (empty prompt, zero output length) are rejected.
+
+### Link [1] — own model equals HF — `test_model_equivalence.py`
+- The configuration is read correctly (heads, KV heads, head size, biases, shared embeddings).
+- Prompt logits match HF (tolerance 1e-4).
+- Feeding tokens one by one gives the same logits as the whole sequence at once (tolerance 1e-5).
+- **Greedy output tokens are identical to `hf.generate()`.**
+- Writing past the end of the cache raises an error.
+
+### Links [2]–[3] — paged cache equals contiguous cache — `test_paged_attention.py`
+The block allocator's free list is deliberately shuffled first, so requests get scattered,
+out-of-order blocks — the hard case for paging.
+- Slots follow the block table and really are non-contiguous.
+- A batch of prompts with different lengths (1, 5 and 9 tokens) gives each request the same logits
+  as running it alone with the contiguous cache (tolerance 1e-5).
+- **A prompt and a decode in the same step** are both computed correctly.
+- Greedy generation through the paged cache matches the contiguous cache token for token across many
+  block boundaries, and every block is returned afterwards.
+- Logits computed only for the last token match the corresponding rows of the full logits.
+- A batch without enough reserved memory is rejected.
+- **Three decodes with very different context lengths in one step,** where the padding points at a block
+  holding another request's real keys and values — the mask must hide it completely.
+- A one-token prompt is handled correctly by the decode path.
+
+### Link [4] — engine equals running each request alone — `test_engine.py`
+Five requests with different prompt and output lengths. Each request's output must equal greedy decoding
+of that prompt **on its own**, in all of these situations:
+- plenty of memory (everything batched together, no preemption);
+- **so little memory that requests are preempted and recomputed** (the test checks that preemption really happened);
+- at most 2 requests running at once;
+- a small token budget that spreads prompts over several steps;
+- a request arriving while another is already running.
+
+Also: an end-of-sequence token stops a request, and a request too long for the pool raises an error.
+Every test checks that all blocks are free at the end.
+
+## 3. Checking the real model — `scripts/verify_against_hf.py`
+
+The unit tests use tiny random models. This script checks the real Qwen2.5-0.5B on three prompts:
+1. largest difference between our logits and HF's;
+2. whether greedy output tokens match HF `generate()` (with plain greedy forced);
+3. whether all three prompts decoded **together** through the paged cache match each decoded alone
+   through the contiguous cache.
+
+| Machine | dtype | Largest logit difference | Greedy = HF | Paged batch = contiguous | File in `results/` |
+|---|---|---|---|---|---|
+| GTX 1650 | fp32 | 0, 0, 0 | yes | yes | `correctness_vs_hf_20261211-034325.json` |
+| GTX 1650 | fp16 | 0.039, 0.037, 0.047 | yes | yes | `correctness_vs_hf_20261211-025531.json` |
+
+**Acceptance rule.** In fp32 the logits must match. In fp16 small logit differences are rounding, and
+the rule is identical greedy tokens; a difference late in a long fp16 answer would be acceptable rounding,
+but one in the first few tokens is a bug.
+
+## 4. When to run what
+
+| After changing… | Run |
+|---|---|
+| Anything | `pytest -q` on the Mac |
+| The model, attention, KV cache or engine | also `python scripts/verify_against_hf.py --dtype float32` on the Mac |
+| Before trusting any benchmark number | also `verify_against_hf.py --dtype float32` on the GTX 1650, **at the same commit** |
+
+## 5. Adding a test
+
+- Put it in the file for the component it checks.
+- Compare against the simpler reference (HF, the contiguous cache, or the request run alone),
+  not against hard-coded numbers.
+- For anything involving memory, end by asserting that all blocks are free.
+- Use the tiny-model helpers so the test needs no download and runs in seconds.
+
+## 6. Gaps
+
+- No check of output **quality** on real text yet — needed before any INT8 claim.
+- No tests for the streaming server (week 7, not built yet).
+- No continuous integration: tests are run by hand on both machines.

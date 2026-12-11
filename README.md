@@ -1,33 +1,112 @@
 # llm-inference-engine
 
-A from-scratch LLM inference server: paged KV cache, continuous batching, INT8 weight
-quantization and a streaming FastAPI server, benchmarked against naive HuggingFace `generate()`.
+An LLM inference engine built from scratch — **paged KV cache** and **continuous batching**, the
+core ideas behind servers like vLLM — that runs on a 4 GB laptop GPU, produces **exactly the same
+output as Hugging Face**, and is up to **1.76× faster** than Hugging Face `generate()` at the same
+number of concurrent requests.
 
-> No results yet. Numbers will appear here only once they exist in `results/`.
+## Results
 
-## Layout
+NVIDIA GTX 1650 (4 GB) · fp32 · Qwen2.5-0.5B-Instruct · the same 64 requests for every system
+(128-token prompts, 16–256 output tokens each, 8,698 output tokens in total, greedy decoding).
+
+| Requests at once | System | Output tokens/s | p95 completion time | Wasted compute |
+|---|---|---|---|---|
+| 8 | HF `generate()`, static batches | 109.4 | 79.5 s | 42.2% |
+| 8 | **This engine** | **170.3** (1.56×) | **45.2 s** (−43%) | **0%** |
+| 32 | HF `generate()`, static batches | 239.2 | 36.4 s | 45.6% |
+| 32 | **This engine** | **420.4** (1.76×) | **18.5 s** (−49%) | **0%** |
+
+- **Exact.** fp32 logits are identical to Hugging Face (maximum difference 0) and greedy outputs match
+  token for token. 59 tests check this chain from the model up to the full engine.
+- **Traceable.** Every number comes from a JSON file in [`results/`](results/).
+  [docs/BENCHMARKING.md](docs/BENCHMARKING.md) names each file, defines each metric and shows how to reproduce them.
+
+### Limitations
+
+- All 64 requests arrive at once (an offline test). Time-to-first-token and latency with requests
+  arriving over time are not measured yet.
+- Prompts are random tokens: valid for speed, silent on answer quality.
+- One run per configuration; run-to-run variation is not measured.
+- One GPU and one model size.
+- The baseline is naive Hugging Face `generate()`, not an optimised server such as vLLM.
+
+## How it works
+
 ```
-engine/            block_allocator.py (paged KV blocks), scheduler.py (continuous batching)
-benchmarks/        baseline_hf.py (naive HF baseline), common.py (env capture, JSON)
-scripts/           check_env.py
-tests/             unit tests (no GPU needed)
-results/           benchmark JSON files - the only source of truth for claims
-docs/ROADMAP.md    8-week plan
+requests → scheduler → pack the step → own Qwen2/Llama model over a paged KV pool → next token → repeat
 ```
 
-## Setup
-Mac (dev):
+- **Paged KV cache.** Each request's attention memory lives in 16-token blocks from one shared pool.
+  A request gets blocks as it grows and returns them the moment it finishes.
+- **Continuous batching.** The batch is rebuilt at every step: finished requests leave, waiting ones
+  join immediately. Prompts and single decode tokens share one batch, with no padding.
+- **Preemption.** If memory runs out, the newest request is paused, then recomputed later without
+  losing any tokens.
+- **Decode attention as batched matrix multiplies.** Query heads that share a key/value head are
+  processed together as rows. Replacing the fused attention kernel this way cut a 32-request decode
+  step from 57.5 ms to 40.5 ms.
+
+Full design: [docs/DESIGN.md](docs/DESIGN.md).
+
+## What the measurements showed
+
+- **On a GTX 1650, fp16 matrix multiplication is about 4× slower than fp32**, even with the GPU at full
+  clocks — it has no tensor cores. Switching to fp32 raised HF's throughput 2.0× (batch 8) and 3.0×
+  (batch 32), and this engine's 2.9× (32 requests).
+- **Qwen2.5-Instruct ships `repetition_penalty = 1.1`, and HF `generate()` applies it even with sampling
+  off.** All comparisons force plain greedy decoding, otherwise the baseline would be doing different work.
+- **Profile, don't guess.** The first optimisation, based on a guess, gained only 1–9%. Profiling then
+  found the two changes that took the engine from 109.7 to 420.4 tokens/s.
+
+Each decision and its evidence: [docs/DECISIONS.md](docs/DECISIONS.md).
+
+## Running it
+
+**Development** (Mac or any machine; no GPU needed for the tests):
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install torch && pip install -r requirements.txt
 pytest -q
+python scripts/verify_against_hf.py --dtype float32
 ```
-Windows + GTX 1650 (benchmarks), PowerShell:
+
+**Benchmarks** (Windows with an NVIDIA GPU, PowerShell):
 ```powershell
 python -m venv .venv; .venv\Scripts\Activate.ps1
-pip install torch --index-url https://download.pytorch.org/whl/cu121
+pip install torch --index-url https://download.pytorch.org/whl/cu126
 pip install -r requirements.txt
 python scripts/check_env.py
-python -m benchmarks.baseline_hf --mode sequential --num-requests 16
-python -m benchmarks.baseline_hf --mode static --batch-size 8
+python scripts/verify_against_hf.py --dtype float32
+python -m benchmarks.baseline_hf --mode static --batch-size 32 --dtype float32
+python -m benchmarks.engine_bench --max-num-seqs 32 --dtype float32
 ```
+On GTX 16-series cards always pass `--dtype float32`; the `auto` setting still picks fp16.
+
+## Repository layout
+
+```
+engine/        block_allocator.py · scheduler.py · paged.py · model.py · engine.py
+benchmarks/    baseline_hf.py (HF generate) · engine_bench.py (this engine) · common.py (workload, metrics)
+scripts/       verify_against_hf.py · profile_step.py · gpu_microbench.py · check_env.py · fix_hf_cache_links.py
+tests/         59 tests, no GPU or download needed
+results/       benchmark JSON files — the only source of reported numbers
+docs/          the documents below
+```
+
+## Documents
+
+| Document | Contents |
+|---|---|
+| [PRD](docs/PRD.md) | The problem, goals, scope, requirements and success criteria |
+| [Design](docs/DESIGN.md) | Architecture, one step in detail, memory budget, where the time goes |
+| [Benchmarking](docs/BENCHMARKING.md) | Workload, metrics, every result with its file, reproduction steps, limitations |
+| [Testing](docs/TESTING.md) | The chain of exactness checks and what each test proves |
+| [Decisions](docs/DECISIONS.md) | Each design decision with its evidence |
+| [Roadmap](docs/ROADMAP.md) | Plan, status and next steps |
+
+## Status
+
+Done: own model, paged KV cache, continuous-batching engine, benchmarks, profiling-driven optimisation.
+Next: requests-over-time benchmark with time-to-first-token, CUDA graphs, INT8 weights to fit
+Qwen2.5-1.5B, and a streaming HTTP server.
