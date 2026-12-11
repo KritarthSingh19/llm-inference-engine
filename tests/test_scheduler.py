@@ -147,3 +147,26 @@ def test_invalid_sequence_rejected():
         Sequence(prompt_token_ids=[], max_new_tokens=3)
     with pytest.raises(ValueError):
         Sequence(prompt_token_ids=[1], max_new_tokens=0)
+
+
+def test_abort_after_finish_keeps_finished():
+    a = BlockAllocator(8, 4)
+    s = Scheduler(a)
+    q = make(3, max_new=1)
+    s.add_request(q)
+    s.schedule()
+    s.append_token(q, 7)
+    assert q.status is SequenceStatus.FINISHED
+    s.abort(q)
+    assert q.status is SequenceStatus.FINISHED
+    assert a.num_free_blocks == 8
+
+
+def test_abort_waiting_request():
+    s = Scheduler(BlockAllocator(8, 4), max_num_seqs=1)
+    first, second = make(3), make(3)
+    s.add_request(first)
+    s.add_request(second)
+    s.schedule()                       # only `first` admitted
+    s.abort(second)
+    assert second.status is SequenceStatus.ABORTED and list(s.waiting) == []

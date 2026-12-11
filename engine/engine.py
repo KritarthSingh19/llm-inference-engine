@@ -47,6 +47,14 @@ class LLMEngine:
     def has_unfinished(self) -> bool:
         return self.scheduler.has_unfinished()
 
+    def abort(self, seq: Sequence) -> None:
+        """Cancel a waiting or running request and free its KV blocks at once.
+
+        No effect on a request that has already finished. Used by the server when a
+        client disconnects (week 7).
+        """
+        self.scheduler.abort(seq)
+
     # ---------------------------------------------------------------------- step
     def step(self) -> List[Sequence]:
         """Run one model step. Returns sequences that finished (or were aborted) in it."""

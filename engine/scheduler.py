@@ -165,7 +165,13 @@ class Scheduler:
             self._finish(seq)
 
     def abort(self, seq: Sequence) -> None:
-        """Cancel a request (e.g. client disconnected from the stream)."""
+        """Cancel a request (e.g. client disconnected from the stream).
+
+        A request that already finished or was already aborted is left as it is:
+        a client may disconnect just after its last token arrived.
+        """
+        if seq.is_finished:
+            return
         if seq in self.running:
             self.running.remove(seq)
             self._release(seq)

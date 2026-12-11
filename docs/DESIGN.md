@@ -1,6 +1,6 @@
 # Design — llm-inference-engine
 
-How the engine works, as of commit `88b3f22` (2026-12-11).
+How the engine works, as of 2026-12-11 (engine code at commit `88b3f22`, plus `LLMEngine.abort`).
 *Why* each choice was made, with evidence, is in [DECISIONS.md](DECISIONS.md).
 
 ## 0. Terms used in this document
@@ -53,8 +53,8 @@ each of them **one** new token.
 | `engine/paged.py` | `PagedKVPool` (the K/V tensors), `build_batch` (packs one step), `PagedBatch` and `SeqSlice` (what each step needs to know). |
 | `engine/model.py` | The model: Qwen2/Llama layers, a contiguous-cache path used as reference, the paged path used by the engine, and HF weight loading. |
 | `engine/engine.py` | `LLMEngine`: the loop joining scheduler, pool and model. |
-| `benchmarks/` | `baseline_hf.py` (HF `generate()`), `engine_bench.py` (this engine), `common.py` (shared workload, metrics, JSON output). |
-| `scripts/` | `verify_against_hf.py` (real-model correctness), `profile_step.py`, `gpu_microbench.py`, `check_env.py`, `fix_hf_cache_links.py`. |
+| `benchmarks/` | `baseline_hf.py` (HF `generate()`), `engine_bench.py` (this engine), `common.py` (shared workload, metrics, JSON output), `online.py` + `online_bench.py` (requests arriving over time). |
+| `scripts/` | `verify_against_hf.py` (real-model correctness), `profile_step.py`, `gpu_microbench.py`, `summarize_results.py`, `check_env.py`, `fix_hf_cache_links.py`. |
 
 ## 3. Using the engine
 
@@ -75,6 +75,8 @@ seq = engine.add_request(prompt_ids_c, max_new_tokens=32)
 while engine.has_unfinished():
     for finished in engine.step():
         print(finished.seq_id, finished.output_token_ids)
+
+engine.abort(seq)   # cancel: frees its blocks at once; no effect if it already finished
 ```
 
 Prompts are lists of token ids; tokenizing is the caller's job.
@@ -85,7 +87,7 @@ Prompts are lists of token ids; tokenizing is the caller's job.
             admitted (prefill)              EOS or max_new_tokens reached
   WAITING ───────────────────► RUNNING ─────────────────────────────────► FINISHED
      ▲                           │  │
-     └──── preempted ────────────┘  └─── abort() ──► ABORTED
+     └──── preempted ────────────┘  └─── abort() ──► ABORTED   (abort() on a finished request: no change)
            (blocks freed,
             back to the FRONT of the queue)
 
@@ -234,5 +236,3 @@ step at once) are the next speed lever.
   matmul layout (~2.7 ms per step at 32 requests).
 - No CUDA graphs: ~1,191 kernel launches per decode step.
 - Qwen2 and Llama only; no rope scaling, no sliding-window attention.
-- `--dtype auto` still selects fp16 on CUDA, although fp32 is faster on this GPU. Pass `--dtype float32`.
-- `LLMEngine` has no cancel method yet (the scheduler has one).

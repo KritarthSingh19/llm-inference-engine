@@ -153,7 +153,8 @@ python -m benchmarks.engine_bench --max-num-seqs 8  --dtype float32
 python -m benchmarks.engine_bench --max-num-seqs 32 --dtype float32
 ```
 
-Always pass `--dtype float32` on this GPU: `--dtype auto` still selects fp16.
+`--dtype auto` now times a 2048³ matrix multiply in fp16 and fp32 on the GPU and uses the faster one,
+printing both times. The published results were run with an explicit `--dtype float32`.
 
 ### Checklist before a run
 
@@ -167,12 +168,67 @@ Always pass `--dtype float32` on this GPU: `--dtype auto` still selects fp16.
 
 State these wherever the results are shown:
 
-1. **Offline workload only.** All requests arrive at once. There is no test with requests arriving
-   over time and no time-to-first-token measurement, so no claim about interactive latency.
+1. **Offline workload for the headline numbers.** All requests arrive at once. The online benchmark (§10)
+   measures time-to-first-token with requests arriving over time, but has not been run on the GPU yet,
+   so there is no claim about interactive latency.
 2. **Random-token prompts.** Fine for measuring speed; says nothing about the quality of the answers.
-3. **One run per configuration.** Run-to-run variation has not been measured.
+3. **One run per configuration so far.** Run-to-run variation has not been measured; §11 describes how to.
 4. **One GPU, one model size:** a GTX 1650 and Qwen2.5-0.5B.
 5. **The baseline is naive HF `generate()`**, not vLLM or another optimised server.
-6. **`-dirty` in the recorded git commit.** The check uses `git status --porcelain`, which also counts
-   untracked files — including earlier result JSONs not yet committed. So `-dirty` alone does not mean
-   the code differed from the commit. Fix planned: ignore untracked files.
+6. **`-dirty` in the recorded git commit of the existing results.** Until 2026-12-11 the check also counted
+   untracked files — including earlier result JSONs not yet committed — so `-dirty` in those files does not
+   by itself mean the code differed from the commit. Fixed: new results ignore untracked files, so `-dirty`
+   now means the tracked code had uncommitted changes.
+
+## 10. Online benchmark — requests arriving over time
+
+The headline benchmark submits all 64 requests at once. A real server receives them one by one; that is
+where continuous batching should matter most, because a new request can join the running batch on the
+next step instead of waiting for a whole batch to finish. `benchmarks/online_bench.py` measures this.
+
+**Status: built and unit-tested; not yet run on the GPU. No numbers yet.**
+
+| | |
+|---|---|
+| Requests | The same 64 prompts and output lengths as §2 |
+| Arrivals | A Poisson process: random gaps with mean `1 / rate`, seeded (`make_arrivals`); the first request arrives at 0 |
+| Rates | Several runs, e.g. 1, 2, 3 and 4 requests per second (`--rates`) |
+| Concurrency | At most 32 requests at once for both systems (`--max-concurrency`) |
+
+**The two servers.**
+- **Engine:** each request is handed to the engine when it arrives and admitted on the next step it fits.
+- **HF static (a naive server):** whenever the GPU is free, take up to 32 waiting requests in arrival order,
+  run `generate()` until the longest of them is done, and return all their results together.
+  `generate()` cannot stream a batch, so this is what a simple server built on it does.
+
+**Metrics** (per request, then median and 95th percentile):
+
+| Metric | Definition |
+|---|---|
+| TTFT | Time from a request's arrival until its first output token exists. For HF this is when the batch's first token is computed — generous to HF, since a real client would only see results when the whole batch ends |
+| TPOT | Time per output token after the first: `(finish − first token) / (tokens − 1)` |
+| End-to-end | Time from arrival until the request's full output is available |
+| Throughput | Output tokens / (last finish − first arrival) |
+
+Each rate writes `results/online_<system>_r<rate>_<timestamp>.json`, including every request's arrival,
+first-token and finish times so they can be plotted later.
+
+```powershell
+python -m benchmarks.online_bench --system engine --rates 1,2,3,4 --dtype float32
+python -m benchmarks.online_bench --system hf     --rates 1,2,3,4 --dtype float32
+```
+
+## 11. Repeated runs and summaries
+
+`scripts/summarize_results.py` reads every JSON in `results/` and groups runs that share the same
+configuration **and the same code** (git commit, ignoring `-dirty`). A code change therefore shows up as
+a new row, never as run-to-run spread. Each group shows the number of runs, the mean and the range.
+Development runs and non-benchmark files (profiles, microbenchmarks, correctness checks) are skipped.
+
+```powershell
+python scripts/summarize_results.py --dtype float32            # markdown tables
+python scripts/summarize_results.py --since 20261212 --files   # only newer runs, with file names
+```
+
+To measure run-to-run variation, run each headline configuration at least three times at one commit,
+then summarise.

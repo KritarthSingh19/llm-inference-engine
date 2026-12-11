@@ -50,7 +50,13 @@ def memory_check(model, cfg, dtype, device, batch: int, max_tokens: int) -> dict
 
 
 @torch.inference_mode()
-def generate_batch(model, prompts: List[List[int]], new_tokens: int, pad_id: int, device) -> None:
+def generate_batch(model, prompts: List[List[int]], new_tokens: int, pad_id: int, device,
+                   stopping_criteria=None) -> None:
+    """Left-pad `prompts` and greedy-generate exactly `new_tokens` tokens for all of them.
+
+    stopping_criteria (optional) is passed to generate(); online_bench.py uses it only
+    to timestamp the first generated token - it never stops generation.
+    """
     width = max(len(p) for p in prompts)
     ids = torch.full((len(prompts), width), pad_id, dtype=torch.long)
     mask = torch.zeros_like(ids)
@@ -61,6 +67,7 @@ def generate_batch(model, prompts: List[List[int]], new_tokens: int, pad_id: int
         input_ids=ids.to(device), attention_mask=mask.to(device),
         max_new_tokens=new_tokens, min_new_tokens=new_tokens,
         do_sample=False, pad_token_id=pad_id, use_cache=True,
+        stopping_criteria=stopping_criteria,
     )
 
 

@@ -46,7 +46,8 @@ No numeric speed-up target was fixed in advance.
 | Memory | Paged KV cache: fixed-size blocks, per-request block tables, block allocator | Done |
 | Scheduling | Continuous batching: first-come-first-served admission, token budget, preemption by recompute | Done |
 | Engine | One model pass per step; prompts and single decode tokens mixed in one packed batch | Done |
-| Evidence | HF baseline, engine benchmark, real-model correctness check, step profiler, GPU microbenchmark | Done |
+| Evidence | HF baseline, engine benchmark, real-model correctness check, step profiler, GPU microbenchmark, results summariser | Done |
+| Evidence | Benchmark with requests arriving over time, measuring time-to-first-token | Built; GPU runs pending |
 | Quantization | INT8 weight-only, to fit Qwen2.5-1.5B on the 4 GB GPU | Week 6 |
 | Serving | Streaming HTTP API (FastAPI, server-sent events), cancel on disconnect, load test | Week 7 |
 | Reporting | Ablations, plots generated from JSON, final README | Week 8 |
@@ -70,7 +71,7 @@ No numeric speed-up target was fixed in advance.
 | F3 | Accept new requests while others are running; free a request's memory the moment it finishes. |
 | F4 | When KV memory runs out, pause the newest request and recompute it later; never lose generated tokens. |
 | F5 | Reject a request that can never fit (longer than the memory pool or the per-step token budget) with an error. |
-| F6 | Cancel a running or waiting request on demand and free its memory (needed for client disconnects in week 7). Today this exists as `Scheduler.abort()` (tested); `LLMEngine` does not expose it yet. |
+| F6 | Cancel a running or waiting request on demand and free its memory (needed for client disconnects in week 7). Done: `LLMEngine.abort()`; cancelling an already-finished request changes nothing. |
 
 ### 5.2 Correctness — hard requirements
 
@@ -131,8 +132,8 @@ No numeric speed-up target was fixed in advance.
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| The benchmark is offline: all 64 requests arrive at once | Under-states continuous batching, which helps most when requests arrive over time; says nothing about interactive latency | Add an arrival-rate benchmark with time-to-first-token before making serving-latency claims |
+| The headline benchmark is offline: all 64 requests arrive at once | Under-states continuous batching, which helps most when requests arrive over time; says nothing about interactive latency | Online benchmark built (`benchmarks/online_bench.py`); run it on the GPU before making serving-latency claims |
 | Prompts are random tokens | Speed results are valid; output quality is not measured | Add a quality check on real text before INT8 claims |
-| One run per configuration | No measure of run-to-run variation | Repeat the headline runs at least 3 times and report the spread |
+| One run per configuration | No measure of run-to-run variation | `scripts/summarize_results.py` reports runs, mean and range per configuration; repeat the headline runs at least 3 times |
 | INT8 may be slower on this GPU | fp32 matmul is the fast path; converting INT8 weights adds work | Frame week 6 as "fit a bigger model" and report speed honestly |
 | CPU work now about equals GPU time per step | Further GPU-side gains are capped | CUDA graphs for decode steps |

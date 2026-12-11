@@ -1,6 +1,6 @@
 # Roadmap
 
-**Last updated:** 2026-12-11 · **Code at:** commit `88b3f22` · **Status:** weeks 1–5 complete, plus profiling-driven optimisation.
+**Last updated:** 2026-12-11 · **Status:** weeks 1–5 complete, plus profiling-driven optimisation; online benchmark and repeat-run tooling built, GPU runs pending.
 
 This file answers three questions: *what is the plan, where are we, and what comes next.*
 Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes lives in
@@ -38,14 +38,16 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
 
 ## 4. Next steps, in order
 
-1. **Close loose ends (small).**
-   - Run `pytest -q` on Windows at the latest commit (the last full Windows run predates the decode-attention rewrite).
-   - `git_commit()`: ignore untracked files (`git status --porcelain --untracked-files=no`) so `-dirty` means changed code.
-   - Make `--dtype auto` choose fp32 on GPUs without tensor cores.
-2. **Strengthen the evidence.**
-   - Repeat the four headline runs at least 3 times and report the spread.
-   - Add an **arrival-rate benchmark** (requests arriving over time, Poisson) measuring time-to-first-token
-     and latency under load — the setting where continuous batching matters most.
+1. **Loose ends — done 2026-12-11** (code written; tests to run on Mac and Windows).
+   - ✅ `git_commit()` ignores untracked files, so `-dirty` means changed code (ADR-014).
+   - ✅ `--dtype auto` measures fp16 vs fp32 on the GPU and uses the faster (ADR-012).
+   - ✅ `LLMEngine.abort()` to cancel a request; aborting a finished request no longer marks it aborted.
+   - ⬜ Run `pytest -q` (73 tests) on the Mac and on Windows at the latest commit.
+2. **Strengthen the evidence — tooling built, GPU runs pending.**
+   - ✅ `scripts/summarize_results.py`: groups repeated runs by configuration and commit, shows mean and range.
+   - ⬜ Repeat the four fp32 headline runs 3 times at one commit, then summarise.
+   - ✅ `benchmarks/online_bench.py`: requests arriving over time (Poisson), time-to-first-token (ADR-013).
+   - ⬜ Run it for the engine and HF at rates 1–4 requests/second.
 3. **Speed (optional).** CUDA graphs for decode steps: CPU work per step is now about equal to GPU time.
    Smaller win: store K/V in the layout decode attention needs, removing ~2.7 ms/step of copies.
 4. **Week 6 → 7 → 8** as planned.
@@ -70,3 +72,4 @@ quality honestly — including if it is slower than fp32 Qwen2.5-0.5B.
 | 2026-12-11 | Profiler + microbenchmark: fp16 matmul ~4× slower than fp32 → switched to fp32 | `results/profile_step_b32_20261211-030721.json`, `gpu_microbench_20261211-031553.json` |
 | 2026-12-11 | Decode attention as GQA-grouped matmuls: step 57.5 → 40.5 ms; 420.4 tok/s at 32 | `results/profile_step_b32_20261211-034343.json`, `engine_20261211-034600.json` |
 | 2026-12-11 | Project documents written | `docs/` |
+| 2026-12-11 | Online benchmark, results summariser, measured `--dtype auto`, engine cancel, `-dirty` fix | `benchmarks/online*.py`, `scripts/summarize_results.py`, ADR-012 to ADR-014 |

@@ -19,6 +19,9 @@ Entries are never deleted; a decision that is replaced is marked *Superseded*.
 | [009](#adr-009--use-fp32-not-fp16-on-the-gtx-1650) | Use fp32, not fp16, on the GTX 1650 | 2026-12-11 | Accepted — supersedes the original fp16 assumption |
 | [010](#adr-010--decode-attention-as-grouped-batched-matmuls) | Decode attention as grouped batched matmuls | 2026-12-11 | Accepted |
 | [011](#adr-011--two-machines-synced-through-github-models-on-a-shared-ssd) | Two machines synced through GitHub; models on a shared SSD | 2026-12-10 | Accepted |
+| [012](#adr-012----dtype-auto-measures-the-gpu-instead-of-assuming) | `--dtype auto` measures the GPU instead of assuming | 2026-12-11 | Accepted |
+| [013](#adr-013--online-benchmark-naive-hf-server-as-the-baseline-generous-ttft-for-hf) | Online benchmark: naive HF server as the baseline, generous TTFT for HF | 2026-12-11 | Accepted |
+| [014](#adr-014--tie-every-result-to-the-exact-code-that-produced-it) | Tie every result to the exact code that produced it | 2026-12-11 | Accepted |
 
 ---
 
@@ -136,7 +139,7 @@ in every shape (4096³: 0.34 vs 1.62 TFLOP/s). The engine at 32 requests went fr
 HF static at batch 32 from 78.66 to 239.23 tok/s.
 
 **Consequences.** Weights double to about 2 GB. Qwen2.5-1.5B (~6 GB in fp32) no longer fits, so INT8 becomes
-a way to *fit* a bigger model rather than a speed-up. `--dtype auto` still picks fp16 and should change.
+a way to *fit* a bigger model rather than a speed-up. `--dtype auto` picked fp16 at the time; fixed in ADR-012.
 
 **Supersedes** the fp16 assumption in the original brief — right about what the GPU supports, wrong about what is fast.
 
@@ -170,3 +173,51 @@ text — transformers then failed with "config.json is not a valid JSON file". `
 converts them into real files; new models are downloaded on Windows. Always eject the SSD before unplugging it.
 
 **Consequences.** Every result names the commit it was produced from, and both machines run the same code.
+
+## ADR-012 — `--dtype auto` measures the GPU instead of assuming
+**Context.** `--dtype auto` chose fp16 on any CUDA GPU. On the GTX 1650 that is the slow choice
+(ADR-009), so forgetting `--dtype float32` silently produced a ~3× slower run. Whether fp16 is faster
+depends on the GPU (tensor cores), not only on whether fp16 is supported, so a rule based on compute
+capability would be another guess.
+
+**Decision.** On CUDA, `auto` times a 2048 × 2048 matrix multiply in fp16 and fp32 (after warm-up, with
+CUDA events), uses the faster dtype and prints both times. CPU stays fp32; Apple MPS stays fp16 (development only).
+
+**Evidence.** The same measurement as `gpu_microbench_20261211-031553.json`, in miniature; it adds well
+under a second to start-up.
+
+**Consequences.** `auto` picks fp32 on the GTX 1650 and fp16 on GPUs where fp16 is faster. The published
+results were run with an explicit `--dtype float32` and are unaffected.
+
+## ADR-013 — Online benchmark: naive HF server as the baseline, generous TTFT for HF
+**Context.** The headline benchmark is offline. Claims about serving latency need requests arriving over
+time, and a fair definition of what the HF side does with them.
+
+**Decision.** Arrivals follow a seeded Poisson process over the same 64 requests. The HF side is a naive
+server: when the GPU is free, take up to N waiting requests in arrival order and run `generate()` until
+the longest is done — `generate()` cannot stream a batch, so this is what a simple server built on it does.
+HF's time-to-first-token is taken when the batch's first token is computed on the GPU, not when results
+are returned. The serving loops live in `benchmarks/online.py`, free of PyTorch, and take a clock object
+so they can be tested with a fake clock.
+
+**Evidence.** `tests/test_online.py` (5 tests).
+
+**Consequences.** The TTFT comparison favours HF, so any engine advantage is conservative. Results will
+be in `results/online_*.json` once run on the GPU.
+
+## ADR-014 — Tie every result to the exact code that produced it
+**Context.** Two problems surfaced while building the results summariser. `git_commit()` counted untracked
+files, so `-dirty` appeared on results produced from committed code. And a first version of the summariser
+grouped engine runs from before and after the attention rewrite as "repeats", turning a code improvement
+into fake run-to-run spread (320.7–420.4 tok/s).
+
+**Decision.** `git_commit()` ignores untracked files (`--untracked-files=no`), so `-dirty` now means the
+tracked code had uncommitted changes. It also catches only the errors git can raise (git missing,
+timeout) instead of every exception. `scripts/summarize_results.py` groups runs only when configuration **and** commit match
+(a `-dirty` suffix is treated as the same commit).
+
+**Evidence.** `tests/test_summarize_results.py`; on the existing results the summariser shows engine runs
+at commits `b1d6984` (320.7 tok/s) and `1421b23` (420.4 tok/s) as separate rows.
+
+**Consequences.** Repeated runs must be made at one commit to be grouped. Results produced before this change
+may carry a misleading `-dirty`; this is noted in [BENCHMARKING.md §9](BENCHMARKING.md#9-limitations).

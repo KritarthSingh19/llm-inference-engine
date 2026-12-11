@@ -103,3 +103,17 @@ def test_request_too_long_for_pool_raises(model):
     engine = LLMEngine(model, num_blocks=2, block_size=4)  # 8 slots
     with pytest.raises(RuntimeError):
         engine.generate([list(range(1, 12))], 3)
+
+
+def test_abort_running_request_frees_blocks_and_others_stay_exact(model):
+    engine = LLMEngine(model, num_blocks=64, block_size=4)
+    keep = engine.add_request(PROMPTS[2], 10)
+    drop = engine.add_request(PROMPTS[0], 50)
+    for _ in range(3):
+        engine.step()
+    assert drop.status is SequenceStatus.RUNNING
+    engine.abort(drop)
+    assert drop.status is SequenceStatus.ABORTED and drop.block_table is None
+    engine.run()
+    assert keep.output_token_ids == reference(model, PROMPTS[2], 10)
+    assert engine.pool.allocator.num_free_blocks == engine.pool.allocator.num_blocks

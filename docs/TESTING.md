@@ -17,10 +17,10 @@ Each link is tested separately, so a failure points to one component.
 pytest -q          # inside the project's virtual environment
 ```
 
-There are **59 tests**. On the Mac they take about 2–3 seconds; on the Windows laptop about 30.
-Last full runs: Mac after the decode-attention rewrite (commit `1421b23`); Windows at commit
-`6337b13`, before that rewrite — on Windows the rewrite was checked with `verify_against_hf.py`
-instead. Running `pytest -q` on Windows again closes that gap.
+There are **73 test runs**. The 59 that existed before 2026-12-11's additions took about 2–3 seconds
+on the Mac and about 30 on the Windows laptop. The 14 added on 2026-12-11 (cancel, online benchmark,
+results summariser) pass without PyTorch in the development sandbox; the full suite still has to be
+run on the Mac and on Windows at the latest commit.
 
 Tests that need PyTorch use `pytest.importorskip`, so a machine without it skips them instead of failing.
 
@@ -32,11 +32,13 @@ values, so those parts of the code are genuinely exercised rather than multiplie
 | File | Test functions | Test runs | Needs PyTorch |
 |---|---|---|---|
 | `test_block_allocator.py` | 6 (one runs 5 cases) | 10 | no |
-| `test_scheduler.py` | 10 | 10 | no |
+| `test_scheduler.py` | 12 | 12 | no |
 | `test_model_equivalence.py` | 5 (4 run on both Qwen2 and Llama) | 9 | yes |
 | `test_paged_attention.py` | 8 (all on both models) | 16 | yes |
-| `test_engine.py` | 7 (all on both models) | 14 | yes |
-| **Total** | **36** | **59** | |
+| `test_engine.py` | 8 (all on both models) | 16 | yes |
+| `test_online.py` | 5 | 5 | 1 of them |
+| `test_summarize_results.py` | 5 | 5 | no |
+| **Total** | **49** | **73** | |
 
 ## 2. What each file proves
 
@@ -57,7 +59,8 @@ values, so those parts of the code are genuinely exercised rather than multiplie
 - The batch-size limit and the per-step token budget are respected.
 - First come, first served: a small request cannot overtake a large one waiting in front of it.
 - When memory runs out, the **newest** running request is preempted, and everything still finishes.
-- A request that can never fit is aborted; aborting a running request frees its blocks.
+- A request that can never fit is aborted; aborting a running request frees its blocks; aborting a
+  waiting request removes it from the queue; aborting an already-finished request leaves it finished.
 - 50 requests of mixed sizes run to completion with no leaked blocks.
 - Invalid requests (empty prompt, zero output length) are rejected.
 
@@ -92,8 +95,22 @@ of that prompt **on its own**, in all of these situations:
 - a small token budget that spreads prompts over several steps;
 - a request arriving while another is already running.
 
-Also: an end-of-sequence token stops a request, and a request too long for the pool raises an error.
-Every test checks that all blocks are free at the end.
+Also: an end-of-sequence token stops a request; a request too long for the pool raises an error; and
+**cancelling a running request** (`LLMEngine.abort`) frees its blocks at once while the other requests'
+outputs stay exact. Every test checks that all blocks are free at the end.
+
+### Benchmark tooling
+**`test_online.py`** — runs the online benchmark's loops with a fake clock, so no GPU and no real waiting:
+arrival times are seeded, sorted, start at 0 and have the right average rate; the naive HF server serves
+requests first come first served in batches of at most N, idles until the next arrival, and gives every
+request of a batch its result together; the metric definitions (TTFT, time per output token, makespan)
+compute the expected values; and the engine loop, with a gap between arrivals, keeps every output exact
+and times each request from its own arrival.
+
+**`test_summarize_results.py`** — repeated runs at one commit are grouped with their mean and range
+(a `-dirty` suffix counts as the same code); runs at different commits are never merged; development runs
+and non-benchmark files are ignored; the date and dtype filters work; offline and online results get the
+right grouping keys.
 
 ## 3. Checking the real model — `scripts/verify_against_hf.py`
 

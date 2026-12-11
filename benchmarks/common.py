@@ -7,7 +7,7 @@ import platform
 import random
 import subprocess
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 import torch
 
@@ -24,26 +24,71 @@ def pick_device(requested: str) -> torch.device:
     return torch.device("cpu")
 
 
+def _faster_cuda_dtype(device: torch.device, n: int = 2048, iters: int = 5) -> Tuple[torch.dtype, Dict[str, float]]:
+    """Time an n x n matmul in fp16 and fp32 on this GPU and return the faster dtype.
+
+    Whether fp16 is faster depends on the GPU, not just on support: a GTX 1650
+    (Turing, no tensor cores) runs fp16 matmuls ~4x SLOWER than fp32
+    (results/gpu_microbench_20261211-031553.json), while GPUs with tensor cores are
+    much faster in fp16. Measuring takes well under a second and removes the guess.
+    """
+    ms: Dict[str, float] = {}
+    for dtype in (torch.float16, torch.float32):
+        a = torch.randn(n, n, device=device, dtype=dtype)
+        b = torch.randn(n, n, device=device, dtype=dtype)
+        for _ in range(2):  # warm-up: cuBLAS heuristics, clocks
+            a @ b
+        torch.cuda.synchronize(device)
+        start, end = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+        start.record()
+        for _ in range(iters):
+            a @ b
+        end.record()
+        torch.cuda.synchronize(device)
+        ms[str(dtype).split(".")[1]] = start.elapsed_time(end) / iters
+        del a, b
+    torch.cuda.empty_cache()
+    best = torch.float16 if ms["float16"] < ms["float32"] else torch.float32
+    return best, ms
+
+
 def pick_dtype(requested: str, device: torch.device) -> torch.dtype:
+    """Resolve --dtype. 'auto': CPU -> float32; MPS -> float16 (dev only);
+    CUDA -> whichever of float16 / float32 is measured faster on this GPU."""
     if requested == "auto":
+        if device.type == "cuda":
+            best, ms = _faster_cuda_dtype(device)
+            print(f"--dtype auto: 2048^3 matmul fp16 {ms['float16']:.2f} ms, fp32 {ms['float32']:.2f} ms "
+                  f"-> using {str(best).split('.')[1]}")
+            return best
         return torch.float32 if device.type == "cpu" else torch.float16
     dtype = {"float16": torch.float16, "bfloat16": torch.bfloat16, "float32": torch.float32}[requested]
     if dtype is torch.bfloat16 and device.type == "cuda":
         major, _ = torch.cuda.get_device_capability(device)
         if major < 8:
-            raise SystemExit("bfloat16 is not supported on this GPU (Turing sm_75). Use --dtype float16.")
+            raise SystemExit("bfloat16 is not supported on this GPU (needs compute capability 8.0+). "
+                             "Use --dtype float32 (fastest on a GTX 1650) or --dtype auto.")
     return dtype
 
 
 def git_commit() -> str:
+    """Short HEAD hash, with '-dirty' if TRACKED files differ from it.
+
+    Untracked files (e.g. result JSONs not yet committed) are ignored on purpose:
+    '-dirty' should mean "the code that produced this result is not the commit".
+    Returns 'unknown' if git is missing or this is not a repository.
+    """
+    here = Path(__file__).parent
     try:
-        out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True,
-                             text=True, cwd=Path(__file__).parent, timeout=5)
-        dirty = subprocess.run(["git", "status", "--porcelain"], capture_output=True,
-                               text=True, cwd=Path(__file__).parent, timeout=5).stdout.strip()
-        return (out.stdout.strip() or "unknown") + ("-dirty" if dirty else "")
-    except Exception:  # git missing is not fatal; record it honestly
+        head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True,
+                              text=True, cwd=here, timeout=5)
+        status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+                                capture_output=True, text=True, cwd=here, timeout=5)
+    except (OSError, subprocess.SubprocessError):  # git not installed or hung
         return "unknown"
+    if head.returncode != 0:
+        return "unknown"
+    return head.stdout.strip() + ("-dirty" if status.stdout.strip() else "")
 
 
 def environment(device: torch.device) -> Dict[str, Any]:
