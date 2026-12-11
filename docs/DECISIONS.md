@@ -22,6 +22,7 @@ Entries are never deleted; a decision that is replaced is marked *Superseded*.
 | [012](#adr-012----dtype-auto-measures-the-gpu-instead-of-assuming) | `--dtype auto` measures the GPU instead of assuming | 2026-12-11 | Accepted |
 | [013](#adr-013--online-benchmark-naive-hf-server-as-the-baseline-generous-ttft-for-hf) | Online benchmark: naive HF server as the baseline, generous TTFT for HF | 2026-12-11 | Accepted |
 | [014](#adr-014--tie-every-result-to-the-exact-code-that-produced-it) | Tie every result to the exact code that produced it | 2026-12-11 | Accepted |
+| [015](#adr-015--server-one-thread-owns-the-engine-requests-talk-to-it-through-queues) | Server: one thread owns the engine; requests talk to it through queues | 2026-12-11 | Accepted |
 
 ---
 
@@ -222,3 +223,24 @@ at commits `b1d6984` (320.7 tok/s) and `1421b23` (420.4 tok/s) as separate rows.
 
 **Consequences.** Repeated runs must be made at one commit to be grouped. Results produced before this change
 may carry a misleading `-dirty`; this is noted in [BENCHMARKING.md §9](BENCHMARKING.md#9-limitations).
+
+## ADR-015 — Server: one thread owns the engine; requests talk to it through queues
+**Context.** The HTTP server must serve many clients at once with the engine's continuous batching. But
+`LLMEngine` is not thread-safe, and each `step()` blocks while the GPU works — calling it from async request
+handlers would either corrupt its state or block every other request.
+
+**Decision.** `AsyncEngine` gives the engine to one background thread, the only code that touches it. Request
+handlers send "add" and "abort" commands through a thread-safe queue; after every step the thread passes each
+request its new tokens through that request's own `asyncio.Queue` (`loop.call_soon_threadsafe`). Streaming uses
+server-sent events. A streaming response's generator cancels its request in a `finally` block, so a client that
+disconnects frees its KV blocks straight away. If the engine thread fails, waiting clients receive an error,
+`/health` returns 503 and the exception is re-raised rather than hidden.
+
+**Evidence.** `tests/test_server.py` (18 runs, including a client disconnecting mid-stream and a simulated engine
+failure) and `tests/test_server_model.py` (exact outputs over HTTP with the real engine).
+
+**Consequences.** All batching decisions stay in the engine, so the server inherits continuous batching and
+preemption unchanged. While writing it, two problems were caught: cancelling an already-finished request used to
+mark it aborted (fixed in the scheduler), and `/health` briefly reported "ok" after an engine failure because the
+error reached clients before the thread had exited (now it also checks for a recorded failure). A non-streaming
+request whose client disconnects still runs to completion.

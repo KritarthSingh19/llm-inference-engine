@@ -53,7 +53,8 @@ each of them **one** new token.
 | `engine/paged.py` | `PagedKVPool` (the K/V tensors), `build_batch` (packs one step), `PagedBatch` and `SeqSlice` (what each step needs to know). |
 | `engine/model.py` | The model: Qwen2/Llama layers, a contiguous-cache path used as reference, the paged path used by the engine, and HF weight loading. |
 | `engine/engine.py` | `LLMEngine`: the loop joining scheduler, pool and model. |
-| `benchmarks/` | `baseline_hf.py` (HF `generate()`), `engine_bench.py` (this engine), `common.py` (shared workload, metrics, JSON output), `online.py` + `online_bench.py` (requests arriving over time). |
+| `server/` | `async_engine.py` (one background thread owns the engine), `app.py` (FastAPI: `/generate`, `/health`, `/stats`), `__main__.py` (`python -m server`). |
+| `benchmarks/` | `baseline_hf.py` (HF `generate()`), `engine_bench.py` (this engine), `common.py` (shared workload, metrics, JSON output), `online.py` + `online_bench.py` (requests arriving over time), `server_load.py` (load test over HTTP). |
 | `scripts/` | `verify_against_hf.py` (real-model correctness), `profile_step.py`, `gpu_microbench.py`, `summarize_results.py`, `check_env.py`, `fix_hf_cache_links.py`. |
 
 ## 3. Using the engine
@@ -228,9 +229,46 @@ that costs ~16 ms of CPU time per step just to launch them and ~45 ms of CPU tim
 which is now about as long as the GPU's own work. That is why CUDA graphs (launching a whole recorded
 step at once) are the next speed lever.
 
-## 11. Known limitations
+## 11. HTTP server (`server/`)
 
-- Greedy decoding only.
+```
+ HTTP clients ──► FastAPI handlers (asyncio event loop)
+                     │  submit / abort                ▲  ("token", id) … ("done", reason)
+                     ▼                                │  per-request asyncio.Queue
+               thread-safe command queue              │  via loop.call_soon_threadsafe
+                     │                                │
+                     ▼                                │
+               engine thread:  drain commands → LLMEngine.step() → publish new tokens
+```
+
+- **One thread owns the engine.** `LLMEngine` is not thread-safe and `step()` blocks while the GPU works,
+  so `AsyncEngine` runs it in a single background thread. HTTP handlers never touch it directly: they send
+  "add" and "abort" commands through a thread-safe queue, and after every step the thread hands each request
+  its new tokens through that request's own `asyncio.Queue`. When nothing is running, the thread waits on the
+  command queue instead of spinning.
+- **`POST /generate`** takes a text `prompt` (optionally wrapped in the model's chat template with `chat: true`)
+  or `prompt_token_ids`, plus `max_tokens`, `stream` and `ignore_eos`. With `stream: true` (the default) the
+  response is server-sent events: one `{"token_id", "text"}` event per token, then
+  `{"done": true, "finish_reason", "output_tokens", "text"}`, or `{"error"}` if the request failed.
+  With `stream: false` it returns one JSON object with the text, token ids, finish reason and token counts.
+- **Finish reasons:** `stop` (end-of-sequence token), `length` (`max_tokens` reached), `cancelled`.
+- **Cancel on disconnect.** If a streaming client disconnects, its response generator is closed; its
+  `finally` block sends an abort, and the engine frees the request's KV blocks at the next command drain.
+- **Streaming text.** `IncrementalDetokenizer` decodes the tokens so far and emits only the new part. A piece
+  ending in an incomplete character (U+FFFD) is held back until the next token completes it, so the streamed
+  pieces always join up to the final text.
+- **Failures are not hidden.** If the engine thread raises, every waiting request gets an `error` event,
+  `/health` returns 503 and new submissions are refused; the exception is re-raised in the thread.
+- **`GET /stats`** reports running and waiting requests, free and total KV blocks, steps, preemptions, and the
+  model, dtype, vocabulary size, environment and git commit.
+
+Start it with `python -m server --dtype float32` (binds to 127.0.0.1:8000 by default).
+
+## 12. Known limitations
+
+- Greedy decoding only (also in the server).
+- The server serves one model on one GPU, with no authentication or rate limiting: keep it on 127.0.0.1.
+- A non-streaming request whose client disconnects still runs to completion.
 - Prefill attention loops over prefill requests in Python.
 - Decode keys and values are gathered into a padded tensor in every layer and then copied into
   matmul layout (~2.7 ms per step at 32 requests).

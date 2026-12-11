@@ -290,3 +290,27 @@ python scripts/summarize_results.py --since 20261212 --files   # only newer runs
 
 To measure run-to-run variation, run each headline configuration at least three times at one commit,
 then summarise.
+
+## 12. Server load test — over HTTP
+
+`benchmarks/server_load.py` sends the same 64 requests, at the same seeded arrival times as §10, to the running
+HTTP server (`python -m server`) and reads the streamed tokens. Prompts are sent as token ids with
+`ignore_eos: true`, so every request produces exactly its chosen length. Comparing it with the in-process
+online benchmark (§10.1) at the same rates shows what the HTTP and streaming layer costs.
+
+**Status: built and unit-tested; not yet run on the GPU. No numbers yet.**
+
+- Times are taken by the client from each request's scheduled arrival: time to the first streamed token,
+  time per output token after it, and time to the final `done` event.
+- `--cancel-fraction 0.25` makes a quarter of the clients hang up after a few tokens. They are left out of the
+  latency metrics; after every rate the client waits for the server to go idle and records whether every KV
+  block was returned (`memory_returned`).
+- Each rate writes `results/server_load_r<rate>_<timestamp>.json`.
+
+```powershell
+# terminal 1
+python -m server --dtype float32
+# terminal 2
+python -m benchmarks.server_load --rates 1,2,3,4
+python -m benchmarks.server_load --rates 2 --cancel-fraction 0.25
+```

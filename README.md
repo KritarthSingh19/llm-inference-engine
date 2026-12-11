@@ -95,13 +95,23 @@ python -m benchmarks.engine_bench --max-num-seqs 32 --dtype float32
 `--dtype auto` times a matrix multiply in fp16 and fp32 on your GPU and uses the faster one
 (fp32 on a GTX 1650). The published results were run with `--dtype float32`.
 
+**Streaming server** (after installing as above):
+```bash
+python -m server --dtype float32                       # serves on http://127.0.0.1:8000
+curl -N http://127.0.0.1:8000/generate -H "Content-Type: application/json" \
+     -d '{"prompt": "Explain paged attention in one sentence.", "chat": true, "max_tokens": 60}'
+```
+Tokens arrive as server-sent events; closing the connection cancels the request and frees its memory.
+`GET /stats` shows running requests and free KV blocks.
+
 ## Repository layout
 
 ```
 engine/        block_allocator.py · scheduler.py · paged.py · model.py · engine.py
-benchmarks/    baseline_hf.py (HF generate) · engine_bench.py (this engine) · online_bench.py (requests over time) · common.py
+server/        async_engine.py (engine thread) · app.py (FastAPI) · __main__.py (python -m server)
+benchmarks/    baseline_hf.py · engine_bench.py · online_bench.py (requests over time) · server_load.py (HTTP load test) · common.py
 scripts/       verify_against_hf.py · profile_step.py · gpu_microbench.py · summarize_results.py · check_env.py · fix_hf_cache_links.py
-tests/         73 tests, no GPU or download needed
+tests/         93 tests, no GPU or download needed
 results/       benchmark JSON files — the only source of reported numbers
 docs/          the documents below
 ```
@@ -119,6 +129,6 @@ docs/          the documents below
 
 ## Status
 
-Done: own model, paged KV cache, continuous-batching engine, benchmarks, profiling-driven optimisation.
-Next: requests-over-time benchmark with time-to-first-token, CUDA graphs, INT8 weights to fit
-Qwen2.5-1.5B, and a streaming HTTP server.
+Done: own model, paged KV cache, continuous-batching engine, benchmarks (offline and with requests arriving
+over time), profiling-driven optimisation, streaming HTTP server.
+Next: load-test the server on the GPU, CUDA graphs, INT8 weights to fit Qwen2.5-1.5B.

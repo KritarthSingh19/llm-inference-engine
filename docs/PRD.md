@@ -49,7 +49,7 @@ No numeric speed-up target was fixed in advance.
 | Evidence | HF baseline, engine benchmark, real-model correctness check, step profiler, GPU microbenchmark, results summariser | Done |
 | Evidence | Benchmark with requests arriving over time, measuring time-to-first-token | Done |
 | Quantization | INT8 weight-only, to fit Qwen2.5-1.5B on the 4 GB GPU | Week 6 |
-| Serving | Streaming HTTP API (FastAPI, server-sent events), cancel on disconnect, load test | Week 7 |
+| Serving | Streaming HTTP API (FastAPI, server-sent events), cancel on disconnect, load test | Built and tested; GPU load test pending |
 | Reporting | Ablations, plots generated from JSON, final README | Week 8 |
 
 ### Out of scope

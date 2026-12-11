@@ -33,7 +33,7 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
 | 5 | Engine loop: scheduler + paged model = continuous batching | Engine JSONs vs baseline on the same workload | ✅ Done — 1.54× / 1.66× vs HF (fp32, mean of 3 runs) |
 | 5b–5c | Profile-driven optimisation (not in the original plan) | Each change exact and measured | ✅ Done — 100.9 → 420.4 tok/s at 32 concurrent |
 | 6 | INT8 weight-only quantization | Qwen2.5-1.5B runs on the GPU; memory, speed and quality delta reported | ⬜ Planned — **revised goal**, see §5 |
-| 7 | Streaming FastAPI server (SSE), cancel on disconnect, load-test client | TTFT and inter-token latency under load in `results/server_*.json` | ⬜ Planned |
+| 7 | Streaming FastAPI server (SSE), cancel on disconnect, load-test client | TTFT and inter-token latency under load in `results/server_*.json` | 🟡 Built and tested; GPU load test pending |
 | 8 | Ablations (block size, concurrency, INT8 on/off), plots from JSON, final README | Every README number traceable to a results file | ⬜ Planned |
 
 ## 4. Next steps, in order
@@ -49,9 +49,12 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
    - ✅ Online benchmark run at 4 rates: engine median time-to-first-token 0.109–0.125 s vs 4.971–12.285 s (§10.1).
    - ⬜ Find why the engine's throughput varies 6–9% between runs and rose each round; add more repeats.
    - ⬜ Repeat the online runs (currently one per rate).
-3. **Speed (optional).** CUDA graphs for decode steps: CPU work per step is now about equal to GPU time.
+3. **Week 7 — server built 2026-12-11.** `python -m server`; 20 tests (DESIGN §11, ADR-015).
+   - ⬜ Run `pytest -q` (93 tests) on the Mac and Windows.
+   - ⬜ Load test on the GTX 1650 at rates 1–4, plus a run with cancelled clients (BENCHMARKING §12).
+4. **Speed (optional).** CUDA graphs for decode steps: CPU work per step is now about equal to GPU time.
    Smaller win: store K/V in the layout decode attention needs, removing ~2.7 ms/step of copies.
-4. **Week 6 → 7 → 8** as planned.
+5. **Week 6, then week 8** as planned.
 
 ## 5. Revised week 6 goal
 
@@ -75,3 +78,4 @@ quality honestly — including if it is slower than fp32 Qwen2.5-0.5B.
 | 2026-12-11 | Project documents written | `docs/` |
 | 2026-12-11 | Online benchmark, results summariser, measured `--dtype auto`, engine cancel, `-dirty` fix | `benchmarks/online*.py`, `scripts/summarize_results.py`, ADR-012 to ADR-014 |
 | 2026-12-11 | Repeated headline runs (3×): 1.54× / 1.66× vs HF; online: median TTFT 0.109–0.125 s vs 4.971–12.285 s | `results/*_20261211-14*.json` |
+| 2026-12-11 | Streaming HTTP server with cancel on disconnect, and a load-test client | `server/`, `benchmarks/server_load.py`, ADR-015 |

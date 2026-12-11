@@ -17,8 +17,9 @@ Each link is tested separately, so a failure points to one component.
 pytest -q          # inside the project's virtual environment
 ```
 
-There are **73 test runs**. All pass on the Mac (about 3 seconds) and on the Windows laptop (about 8 seconds)
-at commit `49d64b6`.
+There are **93 test runs**. The first 73 pass on the Mac (about 3 seconds) and on the Windows laptop
+(about 8 seconds) at commit `49d64b6`. The 20 server tests added afterwards pass in the development sandbox
+(the 18 that need no PyTorch); the full suite still has to be run on the Mac and on Windows.
 
 Tests that need PyTorch use `pytest.importorskip`, so a machine without it skips them instead of failing.
 
@@ -36,7 +37,9 @@ values, so those parts of the code are genuinely exercised rather than multiplie
 | `test_engine.py` | 8 (all on both models) | 16 | yes |
 | `test_online.py` | 5 | 5 | 1 of them |
 | `test_summarize_results.py` | 5 | 5 | no |
-| **Total** | **49** | **73** | |
+| `test_server.py` | 13 (one runs 6 cases) | 18 | no |
+| `test_server_model.py` | 2 | 2 | yes |
+| **Total** | **64** | **93** | |
 
 ## 2. What each file proves
 
@@ -110,6 +113,26 @@ and times each request from its own arrival.
 and non-benchmark files are ignored; the date and dtype filters work; offline and online results get the
 right grouping keys.
 
+### The HTTP server
+**`test_server.py`** — uses a fake engine (the real scheduler and block allocator, with a simple arithmetic rule
+instead of a model, so every output is known) and FastAPI's test client:
+- non-streaming and streaming requests return exactly the expected tokens; streamed text pieces join up to the
+  final text; text prompts and the chat template are tokenized as expected;
+- an end-of-sequence token ends a request with `stop`, and `ignore_eos` makes it run to `max_tokens`;
+- six kinds of bad request are rejected (no prompt, both prompts, `max_tokens` < 1, a token id outside the
+  vocabulary, an empty prompt, `chat` with token ids);
+- a prompt that can never fit returns an error, and frees nothing it should not;
+- ten concurrent requests through the background engine thread all get exact outputs;
+- cancelling a request mid-generation frees its blocks while another request finishes correctly;
+- **a streaming client that disconnects after one token has its request cancelled** and all blocks returned;
+- `/health` and `/stats` report correctly, and a failure inside the engine thread reaches waiting clients as an
+  error event and turns `/health` to 503;
+- the detokenizer holds back a partial character until it is complete;
+- the load-test client measures every request and confirms memory was returned.
+
+**`test_server_model.py`** — the real engine (tiny model) behind the server: outputs over HTTP, streamed and not,
+are identical to greedy decoding, and six concurrent requests with more requests than batch slots all stay exact.
+
 ## 3. Checking the real model — `scripts/verify_against_hf.py`
 
 The unit tests use tiny random models. This script checks the real Qwen2.5-0.5B on three prompts:
@@ -146,5 +169,4 @@ but one in the first few tokens is a bug.
 ## 6. Gaps
 
 - No check of output **quality** on real text yet — needed before any INT8 claim.
-- No tests for the streaming server (week 7, not built yet).
 - No continuous integration: tests are run by hand on both machines.
