@@ -1,6 +1,6 @@
 # Roadmap
 
-**Last updated:** 2026-12-11 · **Status:** weeks 1–5 complete, plus profiling-driven optimisation; online benchmark and repeat-run tooling built, GPU runs pending.
+**Last updated:** 2026-12-11 · **Status:** weeks 1–5 complete, plus profiling-driven optimisation, repeated headline runs and an online (arrival-rate) benchmark.
 
 This file answers three questions: *what is the plan, where are we, and what comes next.*
 Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes lives in
@@ -30,7 +30,7 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
 | 2 | Baseline: HF `generate()` sequential and static batching | Baseline JSONs for Qwen2.5-0.5B | ✅ Done (TinyLlama baseline optional, not done) |
 | 3 | Own Qwen2/Llama forward pass with a contiguous KV cache | Logits match HF; greedy outputs identical | ✅ Done — fp32 logits exactly equal |
 | 4 | Paged KV cache and paged attention | Paged == contiguous | ✅ Done |
-| 5 | Engine loop: scheduler + paged model = continuous batching | Engine JSONs vs baseline on the same workload | ✅ Done — 1.56× / 1.76× vs HF (fp32) |
+| 5 | Engine loop: scheduler + paged model = continuous batching | Engine JSONs vs baseline on the same workload | ✅ Done — 1.54× / 1.66× vs HF (fp32, mean of 3 runs) |
 | 5b–5c | Profile-driven optimisation (not in the original plan) | Each change exact and measured | ✅ Done — 100.9 → 420.4 tok/s at 32 concurrent |
 | 6 | INT8 weight-only quantization | Qwen2.5-1.5B runs on the GPU; memory, speed and quality delta reported | ⬜ Planned — **revised goal**, see §5 |
 | 7 | Streaming FastAPI server (SSE), cancel on disconnect, load-test client | TTFT and inter-token latency under load in `results/server_*.json` | ⬜ Planned |
@@ -42,12 +42,13 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
    - ✅ `git_commit()` ignores untracked files, so `-dirty` means changed code (ADR-014).
    - ✅ `--dtype auto` measures fp16 vs fp32 on the GPU and uses the faster (ADR-012).
    - ✅ `LLMEngine.abort()` to cancel a request; aborting a finished request no longer marks it aborted.
-   - ⬜ Run `pytest -q` (73 tests) on the Mac and on Windows at the latest commit.
-2. **Strengthen the evidence — tooling built, GPU runs pending.**
+   - ✅ `pytest -q`: 73 pass on the Mac and on Windows at commit `49d64b6`.
+2. **Strengthen the evidence — done 2026-12-11.**
    - ✅ `scripts/summarize_results.py`: groups repeated runs by configuration and commit, shows mean and range.
-   - ⬜ Repeat the four fp32 headline runs 3 times at one commit, then summarise.
-   - ✅ `benchmarks/online_bench.py`: requests arriving over time (Poisson), time-to-first-token (ADR-013).
-   - ⬜ Run it for the engine and HF at rates 1–4 requests/second.
+   - ✅ Four fp32 headline runs repeated 3 times at one commit: 1.54× at 8, 1.66× at 32 (BENCHMARKING §6.1).
+   - ✅ Online benchmark run at 4 rates: engine median time-to-first-token 0.109–0.125 s vs 4.971–12.285 s (§10.1).
+   - ⬜ Find why the engine's throughput varies 6–9% between runs and rose each round; add more repeats.
+   - ⬜ Repeat the online runs (currently one per rate).
 3. **Speed (optional).** CUDA graphs for decode steps: CPU work per step is now about equal to GPU time.
    Smaller win: store K/V in the layout decode attention needs, removing ~2.7 ms/step of copies.
 4. **Week 6 → 7 → 8** as planned.
@@ -73,3 +74,4 @@ quality honestly — including if it is slower than fp32 Qwen2.5-0.5B.
 | 2026-12-11 | Decode attention as GQA-grouped matmuls: step 57.5 → 40.5 ms; 420.4 tok/s at 32 | `results/profile_step_b32_20261211-034343.json`, `engine_20261211-034600.json` |
 | 2026-12-11 | Project documents written | `docs/` |
 | 2026-12-11 | Online benchmark, results summariser, measured `--dtype auto`, engine cancel, `-dirty` fix | `benchmarks/online*.py`, `scripts/summarize_results.py`, ADR-012 to ADR-014 |
+| 2026-12-11 | Repeated headline runs (3×): 1.54× / 1.66× vs HF; online: median TTFT 0.109–0.125 s vs 4.971–12.285 s | `results/*_20261211-14*.json` |

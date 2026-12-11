@@ -2,20 +2,32 @@
 
 An LLM inference engine built from scratch — **paged KV cache** and **continuous batching**, the
 core ideas behind servers like vLLM — that runs on a 4 GB laptop GPU, produces **exactly the same
-output as Hugging Face**, and is up to **1.76× faster** than Hugging Face `generate()` at the same
-number of concurrent requests.
+output as Hugging Face**, and is **1.54–1.66× faster** than Hugging Face `generate()` at the same
+number of concurrent requests — with a **~0.1 s time-to-first-token** when requests arrive over time,
+against 5–12 s for a naive Hugging Face server.
 
 ## Results
 
 NVIDIA GTX 1650 (4 GB) · fp32 · Qwen2.5-0.5B-Instruct · the same 64 requests for every system
 (128-token prompts, 16–256 output tokens each, 8,698 output tokens in total, greedy decoding).
 
+**All requests at once (offline)** — mean of 3 runs, range in brackets:
+
 | Requests at once | System | Output tokens/s | p95 completion time | Wasted compute |
 |---|---|---|---|---|
-| 8 | HF `generate()`, static batches | 109.4 | 79.5 s | 42.2% |
-| 8 | **This engine** | **170.3** (1.56×) | **45.2 s** (−43%) | **0%** |
-| 32 | HF `generate()`, static batches | 239.2 | 36.4 s | 45.6% |
-| 32 | **This engine** | **420.4** (1.76×) | **18.5 s** (−49%) | **0%** |
+| 8 | HF `generate()`, static batches | 104.8 (102.7–106.3) | 83.0 s | 42.2% |
+| 8 | **This engine** | **161.6** (150.0–169.3) — **1.54×** | **47.7 s** (−43%) | **0%** |
+| 32 | HF `generate()`, static batches | 235.6 (234.7–236.5) | 36.9 s | 45.6% |
+| 32 | **This engine** | **391.3** (353.6–419.9) — **1.66×** | **19.2 s** (−48%) | **0%** |
+
+**Requests arriving over time (online)** — at most 32 at once, one run per rate:
+
+| Arrival rate | System | Median time to first token | p95 time to first token | p95 end-to-end |
+|---|---|---|---|---|
+| 0.8 req/s | naive HF server | 4.971 s | 12.688 s | 26.2 s |
+| 0.8 req/s | **This engine** | **0.109 s** | **0.178 s** | **10.6 s** |
+| 3.1 req/s | naive HF server | 7.589 s | 16.738 s | 33.6 s |
+| 3.1 req/s | **This engine** | **0.125 s** | **0.235 s** | **12.0 s** |
 
 - **Exact.** fp32 logits are identical to Hugging Face (maximum difference 0) and greedy outputs match
   token for token. Tests check this chain from the model up to the full engine.
@@ -24,10 +36,9 @@ NVIDIA GTX 1650 (4 GB) · fp32 · Qwen2.5-0.5B-Instruct · the same 64 requests 
 
 ### Limitations
 
-- All 64 requests arrive at once (an offline test). A benchmark with requests arriving over time,
-  measuring time-to-first-token, is built but has not been run on the GPU yet.
+- Offline numbers are means of only 3 runs; the engine varies more between runs (6–9%) than HF (under 2%).
+  Online numbers are single runs.
 - Prompts are random tokens: valid for speed, silent on answer quality.
-- One run per configuration so far; run-to-run variation is not measured yet.
 - One GPU and one model size.
 - The baseline is naive Hugging Face `generate()`, not an optimised server such as vLLM.
 

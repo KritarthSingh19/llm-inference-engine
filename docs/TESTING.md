@@ -17,10 +17,8 @@ Each link is tested separately, so a failure points to one component.
 pytest -q          # inside the project's virtual environment
 ```
 
-There are **73 test runs**. The 59 that existed before 2026-12-11's additions took about 2–3 seconds
-on the Mac and about 30 on the Windows laptop. The 14 added on 2026-12-11 (cancel, online benchmark,
-results summariser) pass without PyTorch in the development sandbox; the full suite still has to be
-run on the Mac and on Windows at the latest commit.
+There are **73 test runs**. All pass on the Mac (about 3 seconds) and on the Windows laptop (about 8 seconds)
+at commit `49d64b6`.
 
 Tests that need PyTorch use `pytest.importorskip`, so a machine without it skips them instead of failing.
 

@@ -75,23 +75,46 @@ Time-to-first-token is not measured yet.
 
 ### 6.1 Headline — fp32 (the right dtype for this GPU; see §7)
 
-| System | Concurrency | Wall time (s) | Output tok/s | p50 / p95 latency (s) | Wasted | File in `results/` |
-|---|---|---|---|---|---|---|
-| HF static | 8 | 79.485 | 109.43 | 43.927 / 79.485 | 42.2% | `baseline_hf_static_20261211-031937.json` |
-| **Engine** | 8 | 51.077 | **170.29** | 25.451 / 45.227 | 0% | `engine_20261211-035331.json` |
-| HF static | 32 | 36.359 | 239.23 | 27.023 / 36.359 | 45.6% | `baseline_hf_static_20261211-032025.json` |
-| **Engine** | 32 | 20.690 | **420.39** | 11.967 / 18.501 | 0% | `engine_20261211-034600.json` |
+**Repeated runs.** Each configuration was run 3 times in a row on 2026-12-11, at one commit (`49d64b6`),
+in the order HF 8 → HF 32 → engine 8 → engine 32, three rounds. Values are mean (min–max).
 
-Engine compared with HF static at the same concurrency:
+| System | Concurrency | Output tok/s | p50 latency (s) | p95 latency (s) | Wasted |
+|---|---|---|---|---|---|
+| HF static | 8 | 104.80 (102.66–106.29) | 44.98 (44.76–45.41) | 83.01 (81.83–84.73) | 42.2% |
+| **Engine** | 8 | **161.59** (149.97–169.33) | 27.09 (25.63–29.86) | 47.73 (45.53–51.66) | 0% |
+| HF static | 32 | 235.56 (234.73–236.54) | 27.46 (27.36–27.57) | 36.92 (36.77–37.05) | 45.6% |
+| **Engine** | 32 | **391.26** (353.55–419.91) | 12.46 (12.11–12.77) | 19.19 (18.58–19.60) | 0% |
 
-| Concurrency | Throughput | Wall time | p50 latency | p95 latency |
-|---|---|---|---|---|
-| 8 | **1.56×** | −35.7% | −42.1% | **−43.1%** |
-| 32 | **1.76×** | −43.1% | −55.7% | **−49.1%** |
+| Concurrency | Throughput, ratio of means | Range (engine worst ÷ HF best … engine best ÷ HF worst) | p95 latency |
+|---|---|---|---|
+| 8 | **1.54×** | 1.41× … 1.65× | **−42.5%** |
+| 32 | **1.66×** | 1.49× … 1.79× | **−48.0%** |
 
-The engine code behind these numbers was checked on the same GPU: fp32 logits identical to HF
-(maximum difference 0) and the paged batch identical to the contiguous reference
-(`correctness_vs_hf_20261211-034325.json`, commit `1421b23`).
+Files (`results/`): HF 8 `baseline_hf_static_20261211-143826.json`, `-144259.json`, `-144712.json`;
+HF 32 `baseline_hf_static_20261211-143920.json`, `-144350.json`, `-144807.json`;
+engine 8 `engine_20261211-144037.json`, `-144456.json`, `-144934.json`;
+engine 32 `engine_20261211-144122.json`, `-144533.json`, `-145012.json`.
+Regenerate the table with `python scripts/summarize_results.py --dtype float32 --since 20261211`.
+
+**Run-to-run variation.** HF varied by under 2% (coefficient of variation 1.8% at 8, 0.4% at 32). The engine varied
+more — 6.3% at 8 and 8.7% at 32 — and got faster each round (8: 149.97 → 165.46 → 169.33; 32: 353.55 → 400.33 → 419.91).
+The cause has not been measured. One hypothesis: since the attention rewrite the engine spends about as much CPU time
+per step as GPU time (DESIGN §10), so it is more sensitive than HF to CPU clock boost and background load on the laptop.
+
+Correctness at this commit, on the same GPU: fp32 logits identical to HF (maximum difference 0) and the paged
+batch identical to the contiguous reference (`correctness_vs_hf_20261211-143647.json`).
+
+**First single runs** (earlier the same day, before the repeats; kept for the record):
+
+| System | Concurrency | Output tok/s | p95 latency (s) | Commit | File in `results/` |
+|---|---|---|---|---|---|
+| HF static | 8 | 109.43 | 79.485 | `b1d6984` | `baseline_hf_static_20261211-031937.json` |
+| Engine | 8 | 170.29 | 45.227 | `38373fa` | `engine_20261211-035331.json` |
+| HF static | 32 | 239.23 | 36.359 | `b1d6984` | `baseline_hf_static_20261211-032025.json` |
+| Engine | 32 | 420.39 | 18.501 | `1421b23` | `engine_20261211-034600.json` |
+
+Those single runs gave 1.56× and 1.76×. Both sit inside the repeated runs' ranges, but 1.76× is near the top of
+its range, so the repeated means (1.54× and 1.66×) are the figures to quote.
 
 ### 6.2 fp16 runs (before the dtype finding)
 
@@ -168,11 +191,11 @@ printing both times. The published results were run with an explicit `--dtype fl
 
 State these wherever the results are shown:
 
-1. **Offline workload for the headline numbers.** All requests arrive at once. The online benchmark (§10)
-   measures time-to-first-token with requests arriving over time, but has not been run on the GPU yet,
-   so there is no claim about interactive latency.
+1. **Online results are single runs.** The time-to-first-token results (§10.1) come from one run per rate,
+   with one seeded arrival sequence each. The size of the gap is clear, but exact multiples should be quoted as ranges.
 2. **Random-token prompts.** Fine for measuring speed; says nothing about the quality of the answers.
-3. **One run per configuration so far.** Run-to-run variation has not been measured; §11 describes how to.
+3. **Few repeats.** The offline headline uses 3 runs per configuration. The engine varied 6–9% between runs and sped
+   up from round to round, for reasons not yet measured (§6.1).
 4. **One GPU, one model size:** a GTX 1650 and Qwen2.5-0.5B.
 5. **The baseline is naive HF `generate()`**, not vLLM or another optimised server.
 6. **`-dirty` in the recorded git commit of the existing results.** Until 2026-12-11 the check also counted
@@ -186,7 +209,7 @@ The headline benchmark submits all 64 requests at once. A real server receives t
 where continuous batching should matter most, because a new request can join the running batch on the
 next step instead of waiting for a whole batch to finish. `benchmarks/online_bench.py` measures this.
 
-**Status: built and unit-tested; not yet run on the GPU. No numbers yet.**
+**Status: run once per rate on the GTX 1650 (2026-12-11, commit `49d64b6`, fp32). Results in §10.1.**
 
 | | |
 |---|---|
@@ -217,6 +240,41 @@ first-token and finish times so they can be plotted later.
 python -m benchmarks.online_bench --system engine --rates 1,2,3,4 --dtype float32
 python -m benchmarks.online_bench --system hf     --rates 1,2,3,4 --dtype float32
 ```
+
+### 10.1 Results
+
+One run per rate. The *offered* rate is what the 64 seeded arrivals actually produced: the same seeded random
+gaps are reused at every rate, only scaled by `1 / rate`, and in this sequence the 63 gaps happen to average
+longer than `1 / rate` — so every offered rate is 0.787 × its nominal rate.
+
+| Nominal / offered rate (req/s) | System | Median TTFT (s) | p95 TTFT (s) | Median time per token (ms) | p95 end-to-end (s) | Output tok/s |
+|---|---|---|---|---|---|---|
+| 1 / 0.787 | naive HF | 4.971 | 12.688 | 92.03 | 26.206 | 91.33 |
+| 1 / 0.787 | **Engine** | **0.109** | **0.178** | 40.50 | **10.555** | 99.21 |
+| 2 / 1.573 | naive HF | 7.369 | 15.310 | 96.46 | 29.083 | 145.99 |
+| 2 / 1.573 | **Engine** | **0.120** | **0.214** | 56.51 | **14.686** | 177.85 |
+| 3 / 2.36 | naive HF | 12.285 | 19.901 | 111.33 | 36.227 | 150.82 |
+| 3 / 2.36 | **Engine** | **0.124** | **0.239** | 52.99 | **12.908** | 243.82 |
+| 4 / 3.147 | naive HF | 7.589 | 16.738 | 114.19 | 33.585 | 195.80 |
+| 4 / 3.147 | **Engine** | **0.125** | **0.235** | 49.29 | **12.020** | 301.72 |
+
+Files (`results/`): `online_engine_r1_20261211-145154.json`, `online_engine_r2_20261211-145243.json`,
+`online_engine_r3_20261211-145319.json`, `online_engine_r4_20261211-145348.json`, `online_hf_r1_20261211-145535.json`,
+`online_hf_r2_20261211-145635.json`, `online_hf_r3_20261211-145733.json`, `online_hf_r4_20261211-145817.json`.
+
+**What this shows.**
+- **Time to first token:** the engine's median stays between 0.109 and 0.125 s at every rate, because a new request
+  is prefilled on the next step. The naive HF server's median is 4.971–12.285 s, because a request waits for the
+  batch in progress to finish before its own batch starts. That is 46–99× lower for the engine at the median.
+- **End-to-end:** the engine's p95 is 50–64% lower at every rate.
+- **Throughput:** at the lowest rate both systems are limited by how fast requests arrive (99.21 vs 91.33 tok/s);
+  at the highest rate the engine delivers 1.54× HF's throughput.
+- **Load:** the engine never needed more than 27 of its 32 slots (`max_running` 12, 18, 26, 27) and never preempted.
+- **Caveat on HF's time per token:** HF returns a whole batch at once, so a short request's "finish" is the end of its
+  batch. That inflates HF's time-per-token figures (p95 524–824 ms); they describe when results become available,
+  not how fast HF computes a token.
+- **Not monotonic:** HF's TTFT at 3 req/s is worse than at 4 req/s. With one run per rate, this comes from how that
+  particular arrival sequence fell into batches; repeated runs are needed before reading anything into it.
 
 ## 11. Repeated runs and summaries
 

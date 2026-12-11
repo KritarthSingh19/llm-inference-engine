@@ -47,7 +47,7 @@ No numeric speed-up target was fixed in advance.
 | Scheduling | Continuous batching: first-come-first-served admission, token budget, preemption by recompute | Done |
 | Engine | One model pass per step; prompts and single decode tokens mixed in one packed batch | Done |
 | Evidence | HF baseline, engine benchmark, real-model correctness check, step profiler, GPU microbenchmark, results summariser | Done |
-| Evidence | Benchmark with requests arriving over time, measuring time-to-first-token | Built; GPU runs pending |
+| Evidence | Benchmark with requests arriving over time, measuring time-to-first-token | Done |
 | Quantization | INT8 weight-only, to fit Qwen2.5-1.5B on the 4 GB GPU | Week 6 |
 | Serving | Streaming HTTP API (FastAPI, server-sent events), cancel on disconnect, load test | Week 7 |
 | Reporting | Ablations, plots generated from JSON, final README | Week 8 |
@@ -104,12 +104,13 @@ No numeric speed-up target was fixed in advance.
 
 | Criterion | Bar | Current (GTX 1650, fp32) | Evidence |
 |---|---|---|---|
-| Throughput vs HF static, equal concurrency | > 1× | **1.56× at 8 · 1.76× at 32** | [BENCHMARKING.md §6.1](BENCHMARKING.md#61-headline--fp32-the-right-dtype-for-this-gpu-see-7) |
-| p95 latency vs HF static, equal concurrency | lower | **−43% at 8 · −49% at 32** | same |
+| Throughput vs HF static, equal concurrency | > 1× | **1.54× at 8 · 1.66× at 32** (means of 3 runs; worst pairing 1.41× / 1.49×) | [BENCHMARKING.md §6.1](BENCHMARKING.md#61-headline--fp32-the-right-dtype-for-this-gpu-see-7) |
+| p95 latency vs HF static, equal concurrency | lower | **−42.5% at 8 · −48.0% at 32** | same |
+| Time to first token, requests arriving over time | lower | **0.109–0.125 s** vs 4.971–12.285 s for a naive HF server (median, one run per rate) | [BENCHMARKING.md §10](BENCHMARKING.md#10-online-benchmark--requests-arriving-over-time) |
 | Wasted compute | 0% | **0%** (HF: 42–46%) | same |
 | Logits vs HF (fp32, real model) | within tolerance | **identical** (max difference 0) | `results/correctness_vs_hf_20261211-034325.json` |
 | Greedy tokens vs HF | identical | **identical** on all check prompts | same |
-| Unit tests | all pass | **59 pass** — Mac at the latest code; Windows last ran the full suite before the decode-attention rewrite | [TESTING.md](TESTING.md) |
+| Unit tests | all pass | **73 pass** on the Mac and on Windows at commit `49d64b6` | [TESTING.md](TESTING.md) |
 
 ### Acceptance criteria for the remaining milestones
 
@@ -132,8 +133,8 @@ No numeric speed-up target was fixed in advance.
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| The headline benchmark is offline: all 64 requests arrive at once | Under-states continuous batching, which helps most when requests arrive over time; says nothing about interactive latency | Online benchmark built (`benchmarks/online_bench.py`); run it on the GPU before making serving-latency claims |
+| Online results are single runs at four rates | Their run-to-run variation is unknown | Repeat the online runs before quoting exact multiples; quote ranges until then |
 | Prompts are random tokens | Speed results are valid; output quality is not measured | Add a quality check on real text before INT8 claims |
-| One run per configuration | No measure of run-to-run variation | `scripts/summarize_results.py` reports runs, mean and range per configuration; repeat the headline runs at least 3 times |
+| Only 3 runs per offline configuration; the engine varies 6–9% between runs and sped up from round to round | The true mean speed-up is uncertain within roughly the reported range | Quote means with ranges; run more repeats and look for the cause of the engine's variation |
 | INT8 may be slower on this GPU | fp32 matmul is the fast path; converting INT8 weights adds work | Frame week 6 as "fit a bigger model" and report speed honestly |
 | CPU work now about equals GPU time per step | Further GPU-side gains are capped | CUDA graphs for decode steps |

@@ -202,8 +202,9 @@ so they can be tested with a fake clock.
 
 **Evidence.** `tests/test_online.py` (5 tests).
 
-**Consequences.** The TTFT comparison favours HF, so any engine advantage is conservative. Results will
-be in `results/online_*.json` once run on the GPU.
+**Consequences.** The TTFT comparison favours HF, so any engine advantage is conservative. First results
+(one run per rate): engine median TTFT 0.109–0.125 s vs 4.971–12.285 s for the naive HF server
+(`online_*_20261211-145*.json`; BENCHMARKING §10.1).
 
 ## ADR-014 — Tie every result to the exact code that produced it
 **Context.** Two problems surfaced while building the results summariser. `git_commit()` counted untracked
