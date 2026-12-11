@@ -298,7 +298,8 @@ HTTP server (`python -m server`) and reads the streamed tokens. Prompts are sent
 `ignore_eos: true`, so every request produces exactly its chosen length. Comparing it with the in-process
 online benchmark (§10.1) at the same rates shows what the HTTP and streaming layer costs.
 
-**Status: built and unit-tested; not yet run on the GPU. No numbers yet.**
+**Status: run once per rate on the GTX 1650 (2026-12-11; server at commit `8e26be0`, client at `1303c65`, fp32).
+Results in §12.1.**
 
 - Times are taken by the client from each request's scheduled arrival: time to the first streamed token,
   time per output token after it, and time to the final `done` event.
@@ -314,3 +315,35 @@ python -m server --dtype float32
 python -m benchmarks.server_load --rates 1,2,3,4
 python -m benchmarks.server_load --rates 2 --cancel-fraction 0.25
 ```
+
+### 12.1 Results
+
+The server and the load client ran on the same laptop, in two terminals. One run per rate; same requests and arrival
+times as §10.1, so each row compares directly with the in-process engine at that rate.
+
+| Nominal / offered rate (req/s) | Median TTFT (s): server / in-process | Median time per token (ms): server / in-process | Output tok/s: server / in-process | p95 end-to-end (s): server / in-process |
+|---|---|---|---|---|
+| 1 / 0.787 | 0.142 / 0.109 | 62.18 / 40.50 | 92.91 / 99.21 | 15.246 / 10.555 |
+| 2 / 1.573 | 0.141 / 0.120 | 59.02 / 56.51 | 163.80 / 177.85 | 14.709 / 14.686 |
+| 3 / 2.36 | 0.142 / 0.124 | 61.72 / 52.99 | 220.39 / 243.82 | 15.083 / 12.908 |
+| 4 / 3.147 | 0.140 / 0.125 | 64.60 / 49.29 | 262.61 / 301.72 | 15.422 / 12.020 |
+
+Files (`results/`): `server_load_r1_20261211-163932.json`, `server_load_r2_20261211-164026.json`,
+`server_load_r3_20261211-164106.json`, `server_load_r4_20261211-164140.json`; in-process figures from §10.1.
+
+**What the HTTP layer costs.**
+- Median time to first token: **+15 to +33 ms**.
+- Median time per output token: **+2.5 to +21.7 ms**.
+- Throughput: **6.4% to 13.0% lower**, growing with load.
+
+The cause has not been measured. Hypotheses: the event loop and the engine thread share one Python process, so
+per-token work in the event loop (JSON encoding; the detokenizer re-decoding the whole output so far for every token)
+competes with the engine for the interpreter lock and CPU; and the load client ran on the same CPU.
+
+**Compared with the naive HF server (§10.1).** Even with HTTP, the server's median time to first token
+(0.140–0.142 s) is 35–87× lower than the naive in-process HF server's (4.971–12.285 s), and its p95 end-to-end
+latency is 42–58% lower. This comparison handicaps the engine: the HF figures include no HTTP layer at all.
+
+**Cancellation.** With `--cancel-fraction 0.25` at 2 req/s, 12 of 64 clients hung up after a few tokens. All 52
+others completed; afterwards the server had all 1,365 KV blocks free (`memory_returned: true`). The completed requests'
+median time to first token was 0.145 s (`server_load_r2_20261211-164237.json`).

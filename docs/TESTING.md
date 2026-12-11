@@ -17,10 +17,10 @@ Each link is tested separately, so a failure points to one component.
 pytest -q          # inside the project's virtual environment
 ```
 
-There are **94 test runs**. At commit `8e26be0`, 93 passed on the Mac; on Windows one failed — the load
-client could send a request a few milliseconds before its scheduled time, because asyncio's timer on Windows
-ticks only every ~15 ms. That is fixed (`wait_until` in `benchmarks/server_load.py`) and covered by the 94th
-test; the full suite has to be rerun on both machines.
+There are **94 test runs**, all passing on the Mac (about 4 seconds) and on the Windows laptop (about 27 seconds)
+at commit `1303c65`. That commit fixed the one failure seen on Windows at `8e26be0`: the load client could send a
+request a few milliseconds before its scheduled time, because asyncio's timer on Windows ticks only every ~15 ms
+(`wait_until` in `benchmarks/server_load.py`, covered by the 94th test).
 
 Tests that need PyTorch use `pytest.importorskip`, so a machine without it skips them instead of failing.
 

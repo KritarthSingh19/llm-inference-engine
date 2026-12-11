@@ -49,7 +49,7 @@ No numeric speed-up target was fixed in advance.
 | Evidence | HF baseline, engine benchmark, real-model correctness check, step profiler, GPU microbenchmark, results summariser | Done |
 | Evidence | Benchmark with requests arriving over time, measuring time-to-first-token | Done |
 | Quantization | INT8 weight-only, to fit Qwen2.5-1.5B on the 4 GB GPU | Week 6 |
-| Serving | Streaming HTTP API (FastAPI, server-sent events), cancel on disconnect, load test | Built and tested; GPU load test pending |
+| Serving | Streaming HTTP API (FastAPI, server-sent events), cancel on disconnect, load test | Done |
 | Reporting | Ablations, plots generated from JSON, final README | Week 8 |
 
 ### Out of scope
@@ -110,7 +110,8 @@ No numeric speed-up target was fixed in advance.
 | Wasted compute | 0% | **0%** (HF: 42–46%) | same |
 | Logits vs HF (fp32, real model) | within tolerance | **identical** (max difference 0) | `results/correctness_vs_hf_20261211-034325.json` |
 | Greedy tokens vs HF | identical | **identical** on all check prompts | same |
-| Unit tests | all pass | **73 pass** on the Mac and on Windows at commit `49d64b6` | [TESTING.md](TESTING.md) |
+| Unit tests | all pass | **94 pass** on the Mac and on Windows at commit `1303c65` | [TESTING.md](TESTING.md) |
+| Streaming server under load | works; frees memory on cancel | **median TTFT 0.140–0.142 s** over HTTP at 0.8–3.1 req/s; 12 cancelled clients, all memory returned | [BENCHMARKING.md §12.1](BENCHMARKING.md#121-results) |
 
 ### Acceptance criteria for the remaining milestones
 

@@ -244,3 +244,7 @@ preemption unchanged. While writing it, two problems were caught: cancelling an 
 mark it aborted (fixed in the scheduler), and `/health` briefly reported "ok" after an engine failure because the
 error reached clients before the thread had exited (now it also checks for a recorded failure). A non-streaming
 request whose client disconnects still runs to completion.
+
+**Measured cost.** Under load on the GTX 1650, the server's median time to first token was 0.140–0.142 s, 15–33 ms
+more than the same engine in-process, with 6.4–13.0% lower throughput (BENCHMARKING §12.1). The in-process design
+keeps that overhead small; where it goes exactly has not been measured yet.

@@ -102,7 +102,9 @@ curl -N http://127.0.0.1:8000/generate -H "Content-Type: application/json" \
      -d '{"prompt": "Explain paged attention in one sentence.", "chat": true, "max_tokens": 60}'
 ```
 Tokens arrive as server-sent events; closing the connection cancels the request and frees its memory.
-`GET /stats` shows running requests and free KV blocks.
+`GET /stats` shows running requests and free KV blocks. Under load on the GTX 1650 the server's median time to
+first token is 0.140–0.142 s — 15–33 ms more than the engine in-process
+([BENCHMARKING §12.1](docs/BENCHMARKING.md#121-results)).
 
 ## Repository layout
 
@@ -130,5 +132,5 @@ docs/          the documents below
 ## Status
 
 Done: own model, paged KV cache, continuous-batching engine, benchmarks (offline and with requests arriving
-over time), profiling-driven optimisation, streaming HTTP server.
-Next: load-test the server on the GPU, CUDA graphs, INT8 weights to fit Qwen2.5-1.5B.
+over time), profiling-driven optimisation, streaming HTTP server with a GPU load test.
+Next: INT8 weights to fit Qwen2.5-1.5B (week 6), reducing the server's HTTP overhead, CUDA graphs.
