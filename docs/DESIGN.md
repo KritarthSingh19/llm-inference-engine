@@ -296,8 +296,9 @@ storage format, so nothing is rounded, at half the memory of fp32 — then quant
 
 **Cost.** Each step converts every int8 weight to fp32 before multiplying, so it moves more memory than fp32
 weights would (one byte read and four written per weight for the conversion, then four read by the matmul).
-On a memory-bound GPU this is expected to be *slower* than fp32 for a model that fits in fp32; the benefit is
-fitting a model that otherwise would not. `scripts/quant_eval.py` and `--quant int8` on the benchmarks measure it.
+Measured (BENCHMARKING §13): Qwen2.5-0.5B with int8 weights is 36% slower than fp32 (249.9 vs 391.3 tok/s),
+while Qwen2.5-1.5B with int8 weights is 3.2× faster than fp16 (97.3 vs 30.2 tok/s) with half the weight memory
+and +0.5% perplexity. INT8 here is for fitting the bigger model, not for speeding up the small one.
 
 **Not exact by design.** Unlike every other part of the engine, a quantized model's logits differ from the
 original. Quality is measured as perplexity on WikiText-2. What stays exact is batching: the engine with an int8

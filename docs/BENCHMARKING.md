@@ -350,35 +350,58 @@ median time to first token was 0.145 s (`server_load_r2_20261211-164237.json`).
 
 ## 13. INT8 weights — memory, quality and speed (week 6)
 
-**Status: built and unit-tested; not yet run on the GPU. No numbers yet.**
+All on the GTX 1650 at commit `3bc7b05`. INT8 = int8 weights with one scale per output row, arithmetic in fp32
+(DESIGN §12). The 1.5B reference is fp16 because fp32 1.5B (~5.8 GiB) does not fit in 4 GB.
 
-Four configurations, one per run (they do not fit in 4 GB together):
+### 13.1 Quality and memory — `scripts/quant_eval.py`
+Perplexity on the first 32,768 tokens of the WikiText-2 test split (`Salesforce/wikitext`, `wikitext-2-raw-v1`),
+in windows of 256 tokens; lower is better. One run each (perplexity is deterministic; timings are not).
 
-| Model | Weights | Compute | Expected to fit? |
-|---|---|---|---|
-| Qwen2.5-0.5B-Instruct | fp32 | fp32 | yes (the headline configuration) |
-| Qwen2.5-0.5B-Instruct | int8 | fp32 | yes |
-| Qwen2.5-1.5B-Instruct | fp16 | fp16 | barely: ~2.9 GiB of weights in ~3.2 GiB free; may run out of memory |
-| Qwen2.5-1.5B-Instruct | int8 | fp32 | yes: ~1.5 GB of weights |
+| Model | Weights | Weight memory | Peak GPU memory | Perplexity | Eval time | Greedy outputs identical to reference (3 prompts × 32 tokens) | File |
+|---|---|---|---|---|---|---|---|
+| Qwen2.5-0.5B | fp32 | 1.840 GiB | 2.03 GiB | 23.27 | 19.1 s | (reference) | `quant_eval_qwen25-05b-instruct_none_20261211-170714.json` |
+| Qwen2.5-0.5B | int8 | **0.462 GiB** | 0.69 GiB | **23.16** | 19.8 s | 1 of 3 (others diverge at tokens 13 and 21) | `quant_eval_qwen25-05b-instruct_int8_20261211-201246.json` |
+| Qwen2.5-1.5B | fp16 | 2.875 GiB | 3.03 GiB | 15.61 | 302.2 s | (reference) | `quant_eval_qwen25-15b-instruct_none_20261211-202523.json` |
+| Qwen2.5-1.5B | int8 | **1.441 GiB** | 1.78 GiB | **15.70** | 92.5 s | 1 of 3 (others diverge at tokens 28 and 5) | `quant_eval_qwen25-15b-instruct_int8_20261211-214504.json` |
 
-**Quality — `scripts/quant_eval.py`.** Perplexity on the WikiText-2 test split (first 32,768 tokens, windows of
-256 tokens; lower is better), plus greedy outputs for three fixed prompts. `--compare-to` reports how many greedy
-tokens match an earlier run of the same model unquantized. It also records weight memory (int8 and float parts)
-and peak GPU memory.
+- **Memory:** int8 weights are 3.98× smaller than fp32 (0.5B) and 2.00× smaller than fp16 (1.5B).
+- **Quality:** perplexity changes by −0.11 (0.5B, which is noise, not an improvement) and +0.08 (+0.5%, 1.5B).
+  Greedy text diverges after a near-tie between two tokens and then naturally takes a different path; the code
+  prompt matched all 32 tokens on both models.
+- **Caveat on the eval times:** while these four ran, two idle copies of the HTTP server and an unrelated app were
+  running on the laptop (found and stopped before §13.2). Perplexity is unaffected; the eval times may be. The
+  speed comparison to rely on is §13.2.
 
-**Speed — the existing benchmarks with `--quant int8`.** `engine_bench.py` (offline, same 64 requests) and
-`online_bench.py --system engine`. `weights_gib` is recorded in every engine result.
+### 13.2 Speed — `benchmarks/engine_bench.py`
+The offline workload of §2 (64 requests, 128-token prompts, 8,698 output tokens, at most 32 running at once), on an
+idle machine. One run each.
 
+| Model | Weights | KV pool | Peak GPU memory | Output tok/s | Latency p50 / p95 | Most running at once | Preemptions | File |
+|---|---|---|---|---|---|---|---|---|
+| Qwen2.5-0.5B | fp32 (§6.1, 3 runs at `49d64b6`) | 0.5 GiB | — | 391.3 (353.6–419.9) | 12.5 / 19.2 s | 32 | 0 | §6.1 |
+| Qwen2.5-0.5B | int8 | 0.5 GiB | 1.10 GiB | **249.9** | 18.7 / 30.1 s | 32 | 0 | `engine_20261211-221225.json` |
+| Qwen2.5-1.5B | int8 | 0.5 GiB | 2.25 GiB | **97.3** | 57.5 / 82.0 s | 32 | 0 | `engine_20261211-221424.json` |
+| Qwen2.5-1.5B | fp16 | 0.1 GiB | 3.11 GiB | 30.2 | 168.5 / 271.1 s | 27 | 50 (7,457 tokens recomputed) | `engine_20261211-221950.json` |
+
+- **0.5B: int8 is 36% slower than fp32** (249.9 vs a mean of 391.3; 29% below the slowest fp32 run). This was
+  expected (DESIGN §12): every step converts the int8 weights to fp32 before multiplying. Note the fp32 runs are at
+  an earlier commit; the decode path they exercise is unchanged by week 6.
+- **1.5B: int8 is 3.2× faster than fp16** (97.3 vs 30.2 tok/s), using 0.86 GiB less peak memory while holding a 5×
+  larger KV pool. Two causes, which this run does not separate: fp16 matmuls are slow on this GPU (§7, ADR-009),
+  and the fp16 model left room for only a 0.1 GiB pool, so the scheduler preempted 50 times. The perplexity eval,
+  which has no KV pool, shows the same 3.3× gap, so the slow fp16 arithmetic is a large part of it.
+- **Conclusion:** on the GTX 1650, INT8 does not speed up a model that already fits in fp32, but it is what makes
+  Qwen2.5-1.5B practical: half the memory of fp16, all 32 requests batched without preemption, 3.2× the
+  throughput, for +0.5% perplexity.
+
+### 13.3 Reproduce
 ```powershell
-pip install datasets
 python scripts/quant_eval.py --model Qwen/Qwen2.5-0.5B-Instruct --dtype float32
-python scripts/quant_eval.py --model Qwen/Qwen2.5-0.5B-Instruct --dtype float32 --quant int8 --compare-to results\quant_eval_qwen25-05b-instruct_none_<timestamp>.json
+python scripts/quant_eval.py --model Qwen/Qwen2.5-0.5B-Instruct --dtype float32 --quant int8 --compare-to <the file written by the previous line>
 python scripts/quant_eval.py --model Qwen/Qwen2.5-1.5B-Instruct --dtype float16
-python scripts/quant_eval.py --model Qwen/Qwen2.5-1.5B-Instruct --dtype float32 --quant int8 --compare-to results\quant_eval_qwen25-15b-instruct_none_<timestamp>.json
+python scripts/quant_eval.py --model Qwen/Qwen2.5-1.5B-Instruct --dtype float32 --quant int8 --compare-to <the file written by the previous line>
 python -m benchmarks.engine_bench --max-num-seqs 32 --dtype float32 --quant int8
 python -m benchmarks.engine_bench --max-num-seqs 32 --dtype float32 --quant int8 --model Qwen/Qwen2.5-1.5B-Instruct
-python -m benchmarks.engine_bench --max-num-seqs 32 --dtype float16 --model Qwen/Qwen2.5-1.5B-Instruct --kv-gib 0.1
+python -m benchmarks.engine_bench --max-num-seqs 32 --dtype float16 --kv-gib 0.1 --model Qwen/Qwen2.5-1.5B-Instruct
 ```
-
-The last command is the fp16 1.5B reference, with a smaller KV pool so it has a chance to fit; if it runs out of
-memory, that result is itself the reason INT8 exists here.
+Close everything else that uses the GPU or CPU first (check with `Get-Process python` and `nvidia-smi`).

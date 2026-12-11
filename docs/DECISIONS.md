@@ -23,7 +23,7 @@ Entries are never deleted; a decision that is replaced is marked *Superseded*.
 | [013](#adr-013--online-benchmark-naive-hf-server-as-the-baseline-generous-ttft-for-hf) | Online benchmark: naive HF server as the baseline, generous TTFT for HF | 2026-12-11 | Accepted |
 | [014](#adr-014--tie-every-result-to-the-exact-code-that-produced-it) | Tie every result to the exact code that produced it | 2026-12-11 | Accepted |
 | [015](#adr-015--server-one-thread-owns-the-engine-requests-talk-to-it-through-queues) | Server: one thread owns the engine; requests talk to it through queues | 2026-12-11 | Accepted |
-| [016](#adr-016--int8-weight-only-one-scale-per-output-row-compute-in-fp32) | INT8: weight-only, one scale per output row, compute in fp32 | 2026-12-11 | Accepted — GPU results pending |
+| [016](#adr-016--int8-weight-only-one-scale-per-output-row-compute-in-fp32) | INT8: weight-only, one scale per output row, compute in fp32 | 2026-12-11 | Accepted |
 
 ---
 
@@ -266,10 +266,11 @@ activations too (needs calibration and int8 kernels); bitsandbytes `Linear8bitLt
 mixed-precision path is slow on small batches and would hide the method this project is meant to show); fp16
 compute (slower on this GPU).
 
-**Evidence so far.** `tests/test_quant.py`: per-weight error within half a step; logits within cosine 0.99 of fp32
-on tiny models; batching still exact with an int8 model. GPU memory, perplexity and speed: not yet measured
-(BENCHMARKING §13).
+**Evidence.** `tests/test_quant.py`: per-weight error within half a step; logits within cosine 0.99 of fp32 on
+tiny models; batching still exact with an int8 model. On the GTX 1650 (BENCHMARKING §13): Qwen2.5-1.5B weights
+2.875 → 1.441 GiB, perplexity 15.61 → 15.70, throughput 30.2 → 97.3 tok/s against fp16; Qwen2.5-0.5B weights
+1.840 → 0.462 GiB, perplexity 23.27 → 23.16, throughput 391.3 → 249.9 tok/s against fp32.
 
-**Consequences.** Expected to make Qwen2.5-0.5B *slower* than fp32, because each step reads the int8 weights and
+**Consequences.** It makes Qwen2.5-0.5B 36% *slower* than fp32, as expected, because each step reads the int8 weights and
 writes and reads an fp32 copy; the point is fitting the 1.5B model. A fused int8 kernel would remove that cost and
 is out of scope. Quality is reported as perplexity, not assumed.

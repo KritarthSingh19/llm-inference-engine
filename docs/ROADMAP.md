@@ -32,7 +32,7 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
 | 4 | Paged KV cache and paged attention | Paged == contiguous | ✅ Done |
 | 5 | Engine loop: scheduler + paged model = continuous batching | Engine JSONs vs baseline on the same workload | ✅ Done — 1.54× / 1.66× vs HF (fp32, mean of 3 runs) |
 | 5b–5c | Profile-driven optimisation (not in the original plan) | Each change exact and measured | ✅ Done — 100.9 → 420.4 tok/s at 32 concurrent |
-| 6 | INT8 weight-only quantization | Qwen2.5-1.5B runs on the GPU; memory, speed and quality delta reported | 🟨 Built and unit-tested on the Mac; GPU runs pending (BENCHMARKING §13) |
+| 6 | INT8 weight-only quantization | Qwen2.5-1.5B runs on the GPU; memory, speed and quality delta reported | ✅ Done — 1.5B: half the memory of fp16, 3.2× the throughput, +0.5% perplexity (BENCHMARKING §13) |
 | 7 | Streaming FastAPI server (SSE), cancel on disconnect, load-test client | TTFT and inter-token latency under load in `results/server_*.json` | ✅ Done — median TTFT 0.140–0.142 s over HTTP; cancelled clients free their memory |
 | 8 | Ablations (block size, concurrency, INT8 on/off), plots from JSON, final README | Every README number traceable to a results file | ⬜ Planned |
 

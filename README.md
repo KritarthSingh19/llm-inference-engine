@@ -133,5 +133,6 @@ docs/          the documents below
 
 Done: own model, paged KV cache, continuous-batching engine, benchmarks (offline and with requests arriving
 over time), profiling-driven optimisation, streaming HTTP server with a GPU load test.
-Built, GPU runs pending: INT8 weight-only quantization to fit Qwen2.5-1.5B, with a perplexity check (week 6).
+INT8 weight-only quantization (week 6): Qwen2.5-1.5B in 1.44 GiB of weights, 3.2× the throughput of fp16 at +0.5%
+perplexity on WikiText-2 (BENCHMARKING §13).
 Next: ablations, plots and the final write-up (week 8); reducing the server's HTTP overhead; CUDA graphs.
