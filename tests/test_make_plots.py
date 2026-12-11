@@ -13,8 +13,8 @@ M05, M15 = "Qwen/Qwen2.5-0.5B-Instruct", "Qwen/Qwen2.5-1.5B-Instruct"
 WORK = dict(num_requests=64, prompt_len=128, min_new=16, max_new=256, seed=0)
 
 
-def offline(bench, tok_s, commit="aaa", conc=32, dtype="float32", model=M05, quant=None, kv=0.5):
-    c = dict(WORK, model=model, dtype=f"torch.{dtype}", kv_gib=kv)
+def offline(bench, tok_s, commit="aaa", conc=32, dtype="float32", model=M05, quant=None, kv=0.5, bs=16):
+    c = dict(WORK, model=model, dtype=f"torch.{dtype}", kv_gib=kv, block_size=bs)
     if bench == "engine":
         c.update(max_num_seqs=conc, quant=quant or "none")
     else:
@@ -52,6 +52,10 @@ def test_bar_uses_the_group_with_most_runs_then_the_newest(tmp_path):
         "engine_20261101-110000.json": offline("engine", 330.0, commit="three"),
         "engine_20261101-120000.json": offline("engine", 360.0, commit="three"),      # ...loses to 3 runs
         "engine_20261102-100000.json": offline("engine", 999.0, commit="three", dtype="float16"),
+        # a newer 3-run block-size comparison must not replace the default-configuration bar
+        "engine_20261202-100000.json": offline("engine", 111.0, commit="ablate", bs=8),
+        "engine_20261202-110000.json": offline("engine", 111.0, commit="ablate", bs=8),
+        "engine_20261202-120000.json": offline("engine", 111.0, commit="ablate", bs=8),
     })
     key, runs = mp.pick_group(load(paths, "", None, None), system="Engine", conc=32, dtype="float32",
                               model="Qwen2.5-0.5B-Instruct")

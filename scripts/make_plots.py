@@ -38,12 +38,20 @@ INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 
 
 # ----------------------------------------------------------------------------- selection (pure)
+DEFAULT_BLOCK = 16  # the engine's default; headline bars only use runs at this block size
+
+
 def pick_group(groups: Dict[Tuple, List[dict]], *, system: str, conc: int, dtype: str, model: str,
-               quant: str = "none") -> Optional[Tuple[Tuple, List[dict]]]:
-    """The offline group for one bar: most runs first, then the newest file."""
+               quant: str = "none", block_size: Optional[int] = DEFAULT_BLOCK) -> Optional[Tuple[Tuple, List[dict]]]:
+    """The offline group for one bar: most runs first, then the newest file.
+
+    Engine groups must also match `block_size`, so a block-size comparison run can never stand in
+    for the default configuration. The KV pool size may differ (the fp16 1.5B run needed a smaller pool).
+    """
     cands = [(k, runs) for k, runs in groups.items()
              if k[0] == "offline" and k[1] == system and k[2] == conc and k[3] == dtype
-             and k[7] == model and k[8] == quant]
+             and k[7] == model and k[8] == quant
+             and (k[9] is None or block_size is None or k[9][0] == block_size)]
     if not cands:
         return None
     return max(cands, key=lambda kr: (len(kr[1]), max(r["_file"] for r in kr[1])))

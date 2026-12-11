@@ -279,7 +279,7 @@ Files (`results/`): `online_engine_r1_20261211-145154.json`, `online_engine_r2_2
 ## 11. Repeated runs and summaries
 
 `scripts/summarize_results.py` reads every JSON in `results/` and groups runs that share the same
-configuration **and the same code** (git commit, ignoring `-dirty`). A code change therefore shows up as
+configuration (including, for the engine, block size, KV pool size and per-step token budget) **and the same code** (git commit, ignoring `-dirty`). A code change therefore shows up as
 a new row, never as run-to-run spread. Each group shows the number of runs, the mean and the range.
 Development runs and non-benchmark files (profiles, microbenchmarks, correctness checks) are skipped.
 
@@ -413,3 +413,22 @@ python -m benchmarks.engine_bench --max-num-seqs 32 --dtype float32 --quant int8
 python -m benchmarks.engine_bench --max-num-seqs 32 --dtype float16 --kv-gib 0.1 --model Qwen/Qwen2.5-1.5B-Instruct
 ```
 Close everything else that uses the GPU or CPU first (check with `Get-Process python` and `nvidia-smi`).
+
+## 14. One setting at a time (week 8)
+
+**Status: runner written and unit-tested; not yet run on the GPU. No numbers yet.**
+
+`scripts/run_sweep.py` runs each comparison as separate benchmark processes, so every run writes its own JSON
+exactly as a hand-run one would. It refuses to start if tracked files are modified (results would be stamped
+`-dirty`) or if the GPU already has more than 600 MiB in use, and interleaves repeats in rounds.
+
+| Plan | What changes | Everything else | Runs |
+|---|---|---|---|
+| `block` | KV block size 8 / 16 / 32 | engine, 32 at once, fp32, 0.5B | 3 each |
+| `conc` | requests at once 1, 2, 4, 8, 16, 32, 64 — engine and naive HF | fp32, 0.5B | 1 each |
+| `int8` | 0.5B int8, 1.5B int8, 1.5B fp16 (0.1 GiB pool) | engine, 32 at once | 3 each (repeats §13.2's single runs) |
+
+```powershell
+python scripts/run_sweep.py --dry-run     # the 32 runs and the time estimate (~1 hour)
+python scripts/run_sweep.py               # run them
+```
