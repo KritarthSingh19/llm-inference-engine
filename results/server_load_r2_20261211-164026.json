@@ -1,0 +1,528 @@
+{
+  "benchmark": "server_load",
+  "dev_only": false,
+  "git_commit": "1303c65",
+  "env": {
+    "python": "3.12.10",
+    "os": "Windows 11",
+    "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "torch": "2.14.1+cu126",
+    "torch_cuda": "12.6",
+    "transformers": "5.27.0",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce GTX 1650",
+    "gpu_mem_gib": 4.0,
+    "compute_capability": "7.5"
+  },
+  "config": {
+    "url": "http://127.0.0.1:8000",
+    "rates": "1,2,3,4",
+    "num_requests": 64,
+    "prompt_len": 128,
+    "min_new": 16,
+    "max_new": 256,
+    "seed": 0,
+    "cancel_fraction": 0.0,
+    "cancel_after_tokens": 5,
+    "rate": 2.0,
+    "dtype": "torch.float32",
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "max_concurrency": 32,
+    "server_git_commit": "8e26be0"
+  },
+  "metrics": {
+    "requests": 64,
+    "useful_output_tokens": 8698,
+    "makespan_s": 53.101,
+    "output_throughput_tok_s": 163.8,
+    "offered_rate_req_s": 1.573,
+    "ttft_p50_s": 0.141,
+    "ttft_p95_s": 0.22,
+    "ttft_max_s": 0.28,
+    "tpot_p50_ms": 59.02,
+    "tpot_p95_ms": 65.85,
+    "e2e_p50_s": 8.048,
+    "e2e_p95_s": 14.709
+  },
+  "completed": 64,
+  "cancelled": 0,
+  "memory_returned": true,
+  "server_stats_after": {
+    "running": 0,
+    "waiting": 0,
+    "active_requests": 0,
+    "free_blocks": 1365,
+    "total_blocks": 1365,
+    "steps": 2358,
+    "preemptions": 0,
+    "engine_alive": true,
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "dtype": "torch.float32",
+    "vocab_size": 151936,
+    "max_num_seqs": 32,
+    "block_size": 16,
+    "git_commit": "8e26be0",
+    "env": {
+      "python": "3.12.10",
+      "os": "Windows 11",
+      "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+      "torch": "2.14.1+cu126",
+      "torch_cuda": "12.6",
+      "transformers": "5.27.0",
+      "device": "cuda",
+      "gpu": "NVIDIA GeForce GTX 1650",
+      "gpu_mem_gib": 4.0,
+      "compute_capability": "7.5"
+    }
+  },
+  "requests": [
+    {
+      "arrival": 0.0,
+      "first_token": 0.1913,
+      "finish": 3.5614,
+      "output_tokens": 50,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 1.5622,
+      "first_token": 1.7827,
+      "finish": 11.5858,
+      "output_tokens": 161,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 3.0388,
+      "first_token": 3.2752,
+      "finish": 17.4295,
+      "output_tokens": 232,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 3.0679,
+      "first_token": 3.2755,
+      "finish": 16.8232,
+      "output_tokens": 221,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 3.1122,
+      "first_token": 3.3672,
+      "finish": 16.2684,
+      "output_tokens": 211,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 4.0146,
+      "first_token": 4.1816,
+      "finish": 6.2443,
+      "output_tokens": 32,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 4.6805,
+      "first_token": 4.8505,
+      "finish": 9.6283,
+      "output_tokens": 81,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 5.2344,
+      "first_token": 5.4229,
+      "finish": 8.1935,
+      "output_tokens": 46,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 5.4186,
+      "first_token": 5.5745,
+      "finish": 13.8481,
+      "output_tokens": 142,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 5.8842,
+      "first_token": 6.041,
+      "finish": 18.4512,
+      "output_tokens": 210,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 6.3509,
+      "first_token": 6.463,
+      "finish": 14.0578,
+      "output_tokens": 131,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 6.7861,
+      "first_token": 6.9132,
+      "finish": 14.777,
+      "output_tokens": 136,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 6.8723,
+      "first_token": 7.0085,
+      "finish": 17.7697,
+      "output_tokens": 182,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 7.154,
+      "first_token": 7.3123,
+      "finish": 13.7918,
+      "output_tokens": 113,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 7.404,
+      "first_token": 7.5658,
+      "finish": 20.2853,
+      "output_tokens": 217,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 8.0459,
+      "first_token": 8.1949,
+      "finish": 11.8519,
+      "output_tokens": 69,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 10.6774,
+      "first_token": 10.7818,
+      "finish": 12.9929,
+      "output_tokens": 40,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 12.1692,
+      "first_token": 12.3157,
+      "finish": 20.9246,
+      "output_tokens": 140,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 12.5621,
+      "first_token": 12.6793,
+      "finish": 14.2262,
+      "output_tokens": 23,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 12.8563,
+      "first_token": 12.9928,
+      "finish": 27.6217,
+      "output_tokens": 244,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 13.0125,
+      "first_token": 13.2262,
+      "finish": 26.7929,
+      "output_tokens": 229,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 13.0308,
+      "first_token": 13.2263,
+      "finish": 20.173,
+      "output_tokens": 115,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 13.0447,
+      "first_token": 13.3248,
+      "finish": 20.926,
+      "output_tokens": 126,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 13.3573,
+      "first_token": 13.4748,
+      "finish": 23.6776,
+      "output_tokens": 171,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 13.549,
+      "first_token": 13.6805,
+      "finish": 26.1561,
+      "output_tokens": 211,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 13.7881,
+      "first_token": 13.9445,
+      "finish": 26.4248,
+      "output_tokens": 212,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 14.8999,
+      "first_token": 15.0386,
+      "finish": 16.0774,
+      "output_tokens": 16,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 15.2729,
+      "first_token": 15.415,
+      "finish": 26.794,
+      "output_tokens": 194,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 15.684,
+      "first_token": 15.7914,
+      "finish": 23.5153,
+      "output_tokens": 130,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 15.8187,
+      "first_token": 16.0236,
+      "finish": 20.9281,
+      "output_tokens": 84,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 15.8307,
+      "first_token": 16.0238,
+      "finish": 27.6864,
+      "output_tokens": 200,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 16.0274,
+      "first_token": 16.1731,
+      "finish": 29.2149,
+      "output_tokens": 221,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 16.1008,
+      "first_token": 16.2705,
+      "finish": 20.4964,
+      "output_tokens": 74,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 16.4577,
+      "first_token": 16.5952,
+      "finish": 26.2116,
+      "output_tokens": 167,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 19.7742,
+      "first_token": 19.8867,
+      "finish": 22.2624,
+      "output_tokens": 42,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 20.3353,
+      "first_token": 20.4963,
+      "finish": 35.1836,
+      "output_tokens": 246,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 20.4357,
+      "first_token": 20.5948,
+      "finish": 26.1579,
+      "output_tokens": 97,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 21.5558,
+      "first_token": 21.667,
+      "finish": 22.9807,
+      "output_tokens": 23,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 22.3525,
+      "first_token": 22.4672,
+      "finish": 23.6793,
+      "output_tokens": 21,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 23.0154,
+      "first_token": 23.1343,
+      "finish": 24.2622,
+      "output_tokens": 22,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 24.2008,
+      "first_token": 24.3588,
+      "finish": 35.2904,
+      "output_tokens": 182,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 24.9204,
+      "first_token": 25.0403,
+      "finish": 34.3371,
+      "output_tokens": 154,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 25.7001,
+      "first_token": 25.8398,
+      "finish": 26.7953,
+      "output_tokens": 18,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 25.9184,
+      "first_token": 26.0464,
+      "finish": 41.2084,
+      "output_tokens": 256,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 27.8995,
+      "first_token": 28.0315,
+      "finish": 42.1804,
+      "output_tokens": 241,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 29.5333,
+      "first_token": 29.697,
+      "finish": 36.2827,
+      "output_tokens": 113,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 29.6211,
+      "first_token": 29.7896,
+      "finish": 40.8768,
+      "output_tokens": 191,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 30.3224,
+      "first_token": 30.4385,
+      "finish": 34.4997,
+      "output_tokens": 71,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 30.9503,
+      "first_token": 31.0758,
+      "finish": 38.1218,
+      "output_tokens": 124,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 31.2597,
+      "first_token": 31.3786,
+      "finish": 42.7544,
+      "output_tokens": 201,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 31.6375,
+      "first_token": 31.7882,
+      "finish": 33.0072,
+      "output_tokens": 23,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 31.9742,
+      "first_token": 32.0961,
+      "finish": 40.7083,
+      "output_tokens": 151,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 33.2682,
+      "first_token": 33.4246,
+      "finish": 37.4861,
+      "output_tokens": 72,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 33.6157,
+      "first_token": 33.7388,
+      "finish": 45.8771,
+      "output_tokens": 211,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 34.5061,
+      "first_token": 34.651,
+      "finish": 41.9143,
+      "output_tokens": 128,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 34.7246,
+      "first_token": 34.8564,
+      "finish": 50.0526,
+      "output_tokens": 256,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 35.7967,
+      "first_token": 35.912,
+      "finish": 43.9013,
+      "output_tokens": 142,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 36.9465,
+      "first_token": 37.0654,
+      "finish": 46.2147,
+      "output_tokens": 157,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 37.2555,
+      "first_token": 37.3766,
+      "finish": 41.6454,
+      "output_tokens": 75,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 37.6749,
+      "first_token": 37.798,
+      "finish": 43.5899,
+      "output_tokens": 104,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 38.9398,
+      "first_token": 39.0769,
+      "finish": 43.2206,
+      "output_tokens": 75,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 39.5831,
+      "first_token": 39.7207,
+      "finish": 51.2986,
+      "output_tokens": 189,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 39.9164,
+      "first_token": 40.0417,
+      "finish": 44.0307,
+      "output_tokens": 72,
+      "outcome": "completed"
+    },
+    {
+      "arrival": 40.0418,
+      "first_token": 40.1976,
+      "finish": 53.1008,
+      "output_tokens": 210,
+      "outcome": "completed"
+    }
+  ]
+}
