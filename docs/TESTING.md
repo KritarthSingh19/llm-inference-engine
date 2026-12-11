@@ -19,7 +19,7 @@ pytest -q          # inside the project's virtual environment
 
 There are **108 test runs** after week 6. The last full pass on both machines was **94 runs** at commit `1303c65`
 (Mac about 4 seconds, Windows about 27 seconds); week 6 added 14 (13 in `test_quant.py`, 1 in
-`test_summarize_results.py`), which have not yet been run with PyTorch on either machine. Commit `1303c65` fixed the one failure seen on Windows at `8e26be0`: the load client could send a
+`test_summarize_results.py`). All 108 pass on the Mac (about 4 seconds); the Windows run is pending. Commit `1303c65` fixed the one failure seen on Windows at `8e26be0`: the load client could send a
 request a few milliseconds before its scheduled time, because asyncio's timer on Windows ticks only every ~15 ms
 (`wait_until` in `benchmarks/server_load.py`, covered by the 94th test).
 

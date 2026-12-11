@@ -108,13 +108,15 @@ def test_quantized_logits_stay_close_to_fp32(kind):
 def test_engine_with_int8_model_equals_its_own_greedy(kind):
     """Quantization changes the numbers, but batching still must not: same exactness chain."""
     model = quantize_model(from_hf_model(tiny_hf(kind), dtype=torch.float32, device="cpu"))
-    prompts = [[1, 2, 3, 4, 5], [9, 8, 7], [10, 20, 30, 40, 50, 60, 70], [33]]
-    lens = [6, 11, 4, 9]
-    engine = LLMEngine(model, num_blocks=8, block_size=4)           # small pool: requests preempt
+    # Same workload as test_engine.py's preemption test: 5 requests needing ~70 KV slots at
+    # their peak, in a pool of 8 blocks x 4 slots = 32, so requests are preempted and recomputed.
+    prompts = [[1, 2, 3, 4, 5], [9, 8, 7], [10, 20, 30, 40, 50, 60, 70, 80, 90], [33], [5, 5, 5, 5]]
+    lens = [6, 13, 4, 11, 9]
+    engine = LLMEngine(model, num_blocks=8, block_size=4)
     outs = engine.generate(prompts, lens)
     for p, n, out in zip(prompts, lens, outs):
         assert out == greedy_generate(model, torch.tensor([p]), n)[0].tolist()
-    assert engine.num_preemptions > 0
+    assert engine.num_preemptions > 0 and engine.recomputed_tokens > 0
     assert engine.pool.allocator.num_free_blocks == 8
 
 
