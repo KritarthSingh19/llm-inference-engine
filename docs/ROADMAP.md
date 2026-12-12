@@ -55,8 +55,8 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
    - ✅ `pytest -q`: 94 pass on the Mac and on Windows.
    - ✅ Load test at rates 1–4 and with 25% of clients cancelling (BENCHMARKING §12.1). HTTP adds 15–33 ms to the
      median time to first token and costs 6–13% throughput.
-   - ⬜ Find where the HTTP overhead goes (profile the event loop; try incremental detokenization that does not
-     re-decode the whole output).
+   - 🟨 Find where the HTTP overhead goes. First suspect fixed 2026-12-12: the detokenizer re-decoded the whole
+     output for every token (O(n²) per request); it now decodes a short window. Measurement pending (BENCHMARKING §12.2).
 4. **Speed (optional).** CUDA graphs for decode steps: CPU work per step is now about equal to GPU time.
    Smaller win: store K/V in the layout decode attention needs, removing ~2.7 ms/step of copies.
 5. ✅ **Week 6 (INT8) and week 8 (comparisons, charts, final README)** — done 2026-12-12 (BENCHMARKING §13–14).

@@ -17,9 +17,11 @@ Each link is tested separately, so a failure points to one component.
 pytest -q          # inside the project's virtual environment
 ```
 
-There are **120 test runs**. All 120 pass on the Mac at `1741458` (about 4 seconds); the last run on the Windows
+There are **136 test runs**. All 120 pass on the Mac at `1741458` (about 4 seconds); the last run on the Windows
 laptop was the 108 of week 6, all passing at `3bc7b05` (about 9.5 seconds). Week 8 added 12 tests (result
-grouping, charts, sweep runner) that need no GPU.
+grouping, charts, sweep runner) that need no GPU, and the windowed detokenizer added 16 in `test_detokenizer.py`,
+of which one is skipped by design (the split-character test does not apply to the SentencePiece-style tokenizer,
+which never splits a character). On the Mac: 135 passed, 1 skipped.
 
 History: 94 at `1303c65` on both machines (that commit fixed the one Windows-only failure: the load client could
 send a request a few milliseconds early because asyncio's timer on Windows ticks only every ~15 ms — `wait_until`
@@ -46,7 +48,8 @@ values, so those parts of the code are genuinely exercised rather than multiplie
 | `test_quant.py` | 9 (4 run on both models) | 13 | yes |
 | `test_make_plots.py` | 8 | 8 | no (1 needs matplotlib) |
 | `test_run_sweep.py` | 3 | 3 | no |
-| **Total** | **87** | **120** | |
+| `test_detokenizer.py` | 5 (all on two tokenizer types; one runs 4 texts) | 16 | no (needs `tokenizers`) |
+| **Total** | **92** | **136** | |
 
 ## 2. What each file proves
 
@@ -167,6 +170,13 @@ instead of a model, so every output is known) and FastAPI's test client:
 - the load-test client measures every request and confirms memory was returned;
 - the load-test client never sends a request early, even when the timer wakes 20 ms too soon (as asyncio's
   timer can on Windows).
+
+**`test_detokenizer.py`** — the server's streaming detokenizer on two real tokenizer types trained inside the test
+(byte-level BPE as in Qwen2, and SentencePiece-style as in Llama, which drops a sequence's first leading space), with a
+small vocabulary so emoji and CJK characters split across tokens: streamed pieces join to exactly the full decode for
+plain, Unicode and whitespace-heavy text and for 200 random token sequences; no piece ever contains half a character;
+a split character (an emoji absent from the training text, so never a single token) is held back until complete; special tokens add no text; and no call decodes more than 12 tokens,
+however long the output (the old version decoded the whole output every time).
 
 **`test_server_model.py`** — the real engine (tiny model) behind the server: outputs over HTTP, streamed and not,
 are identical to greedy decoding, and six concurrent requests with more requests than batch slots all stay exact.

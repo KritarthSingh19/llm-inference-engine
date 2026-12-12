@@ -56,7 +56,7 @@ each of them **one** new token.
 | `engine/quant.py` | INT8 weight-only quantization: `Int8Linear`, `Int8Embedding`, `Int8LMHead`, `quantize_model`, `weight_bytes`. |
 | `server/` | `async_engine.py` (one background thread owns the engine), `app.py` (FastAPI: `/generate`, `/health`, `/stats`), `__main__.py` (`python -m server`). |
 | `benchmarks/` | `baseline_hf.py` (HF `generate()`), `engine_bench.py` (this engine), `common.py` (shared workload, metrics, JSON output), `online.py` + `online_bench.py` (requests arriving over time), `server_load.py` (load test over HTTP). |
-| `scripts/` | `verify_against_hf.py` (real-model correctness), `quant_eval.py` (memory and perplexity), `profile_step.py`, `gpu_microbench.py`, `summarize_results.py`, `make_plots.py` (charts from `results/`), `run_sweep.py` (week-8 comparison runs), `check_env.py`, `fix_hf_cache_links.py`. |
+| `scripts/` | `verify_against_hf.py` (real-model correctness), `quant_eval.py` (memory and perplexity), `profile_step.py`, `gpu_microbench.py`, `summarize_results.py`, `make_plots.py` (charts from `results/`), `run_sweep.py` (week-8 comparison runs), `detok_bench.py` (streaming-decode cost), `check_env.py`, `fix_hf_cache_links.py`. |
 
 ## 3. Using the engine
 
@@ -262,9 +262,11 @@ step at once) are the next speed lever.
 - **Finish reasons:** `stop` (end-of-sequence token), `length` (`max_tokens` reached), `cancelled`.
 - **Cancel on disconnect.** If a streaming client disconnects, its response generator is closed; its
   `finally` block sends an abort, and the engine frees the request's KV blocks at the next command drain.
-- **Streaming text.** `IncrementalDetokenizer` decodes the tokens so far and emits only the new part. A piece
-  ending in an incomplete character (U+FFFD) is held back until the next token completes it, so the streamed
-  pieces always join up to the final text.
+- **Streaming text.** `IncrementalDetokenizer` decodes only a short window of recent tokens per call and emits the
+  difference (the TGI/vLLM scheme: one token of already-emitted context, so tokenizers that treat a sequence's first
+  token specially decode it as in a full decode). Until 2026-12-12 it re-decoded the whole output for every token —
+  O(n²) work per request on the event loop. A piece ending in an incomplete character (U+FFFD) is held back until
+  the next token completes it, so the streamed pieces always join up to the final text.
 - **Failures are not hidden.** If the engine thread raises, every waiting request gets an `error` event,
   `/health` returns 503 and new submissions are refused; the exception is re-raised in the thread.
 - **`GET /stats`** reports running and waiting requests, free and total KV blocks, steps, preemptions, and the
@@ -315,6 +317,7 @@ model gives the same tokens as that int8 model decoding each request alone (test
 - INT8 is weight-only and converts weights to fp32 every step; there is no fused int8 kernel.
 - The server serves one model on one GPU, with no authentication or rate limiting: keep it on 127.0.0.1.
 - A non-streaming request whose client disconnects still runs to completion.
+- Where the server's remaining HTTP overhead goes is not yet measured (BENCHMARKING §12.2).
 - Prefill attention loops over prefill requests in Python.
 - Decode keys and values are gathered into a padded tensor in every layer and then copied into
   matmul layout (~2.7 ms per step at 32 requests).

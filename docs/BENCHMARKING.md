@@ -360,6 +360,28 @@ latency is 42–58% lower. This comparison handicaps the engine: the HF figures 
 others completed; afterwards the server had all 1,365 KV blocks free (`memory_returned: true`). The completed requests'
 median time to first token was 0.145 s (`server_load_r2_20261211-164237.json`).
 
+### 12.2 Where the overhead goes — first suspect fixed, not yet re-measured
+
+**Status: code changed and unit-tested on 2026-12-12; GPU and CPU measurements pending. No numbers yet.**
+
+The server's detokenizer re-decoded each request's whole output for every streamed token: a 256-token answer
+meant 1 + 2 + … + 256 = 32,896 token decodes instead of 256, on the event loop, competing with the engine thread
+for the interpreter lock. It now decodes a short window per token (DESIGN §11); `tests/test_detokenizer.py` checks
+on byte-level BPE and SentencePiece-style tokenizers that the streamed text is identical to a full decode.
+
+Two measurements will show how much of the overhead this was:
+
+```powershell
+python scripts/detok_bench.py          # decode time for the 64 benchmark outputs: old vs windowed (CPU only)
+# terminal 1: python -m server --dtype float32       terminal 2:
+python -m benchmarks.server_load --rates 1,2,3,4
+```
+
+Compare the new server load results with §12.1 and with the in-process engine (§10.1) at the same rates. The
+in-process runs are from an earlier session, and the 0.5B engine varies between sessions (§14.4), so the in-process
+online benchmark should be re-run in the same session for a fair comparison:
+`python -m benchmarks.online_bench --system engine --rates 1,2,3,4 --dtype float32`.
+
 ## 13. INT8 weights — memory, quality and speed (week 6)
 
 All on the GTX 1650 at commit `3bc7b05`. INT8 = int8 weights with one scale per output row, arithmetic in fp32

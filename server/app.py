@@ -31,24 +31,37 @@ class GenerateRequest(BaseModel):
 
 
 class IncrementalDetokenizer:
-    """Turns a growing list of token ids into text pieces.
+    """Turns a growing list of token ids into text pieces, decoding only a few tokens per call.
 
-    Decoding token by token can split one character across tokens (e.g. emoji,
-    CJK); the partial result ends in U+FFFD. Such a piece is held back until the
-    next token completes it, so streamed pieces always join to the final text.
+    Decoding token by token can split one character across tokens (e.g. emoji, CJK); the partial
+    result ends in U+FFFD. Such a piece is held back until the next token completes it, so the
+    streamed pieces always join to the final text.
+
+    Re-decoding the whole output for every token costs O(n) per token and O(n^2) per request, all on
+    the server's event loop. Instead this keeps two offsets (the scheme used by TGI and vLLM):
+    `_prefix` .. `_read` is a short window of tokens whose text was already emitted, kept so that a
+    tokenizer which treats the first token of a sequence specially (e.g. SentencePiece dropping a
+    leading space) sees the same context as in a full decode. Each call decodes `ids[_prefix:_read]`
+    and `ids[_prefix:]` and emits the difference.
     """
 
     def __init__(self, tokenizer) -> None:
         self.tokenizer = tokenizer
         self.ids: List[int] = []
         self.text = ""
+        self._prefix = 0     # start of the context window
+        self._read = 0       # tokens before this index have been emitted
 
     def add(self, token_id: int) -> str:
         self.ids.append(token_id)
-        full = self.tokenizer.decode(self.ids, skip_special_tokens=True)
-        if full.endswith("�"):
-            return ""
-        piece, self.text = full[len(self.text):], full
+        decode = self.tokenizer.decode
+        before = decode(self.ids[self._prefix:self._read], skip_special_tokens=True)
+        after = decode(self.ids[self._prefix:], skip_special_tokens=True)
+        if len(after) <= len(before) or after.endswith("\ufffd"):
+            return ""        # nothing new yet (special token, or an incomplete character)
+        piece = after[len(before):]
+        self._prefix, self._read = self._read, len(self.ids)
+        self.text += piece
         return piece
 
 

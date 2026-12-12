@@ -281,10 +281,10 @@ def test_engine_failure_reaches_clients_and_health():
 
 # ------------------------------------------------------------- detokenizer
 def test_detokenizer_holds_back_partial_characters():
-    class Tok:
+    class Tok:                      # byte-level: "é" is two tokens (0xC3, 0xA9)
+        table = {7: b"\xc3", 8: b"\xa9", 9: b"!"}
         def decode(self, ids, skip_special_tokens=True):
-            table = {(7,): "�", (7, 8): "é", (7, 8, 9): "é!"}
-            return table[tuple(ids)]
+            return b"".join(self.table[i] for i in ids).decode("utf-8", errors="replace")
     d = IncrementalDetokenizer(Tok())
     assert [d.add(7), d.add(8), d.add(9)] == ["", "é", "!"]
     assert d.text == "é!"
