@@ -30,7 +30,7 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
 | 2 | Baseline: HF `generate()` sequential and static batching | Baseline JSONs for Qwen2.5-0.5B | ✅ Done (TinyLlama baseline optional, not done) |
 | 3 | Own Qwen2/Llama forward pass with a contiguous KV cache | Logits match HF; greedy outputs identical | ✅ Done — fp32 logits exactly equal |
 | 4 | Paged KV cache and paged attention | Paged == contiguous | ✅ Done |
-| 5 | Engine loop: scheduler + paged model = continuous batching | Engine JSONs vs baseline on the same workload | ✅ Done — 1.54× / 1.66× vs HF (fp32, mean of 3 runs) |
+| 5 | Engine loop: scheduler + paged model = continuous batching | Engine JSONs vs baseline on the same workload | ✅ Done — 1.53× / 1.76× vs HF (fp32, clean re-run, 4–10 runs each) |
 | 5b–5c | Profile-driven optimisation (not in the original plan) | Each change exact and measured | ✅ Done — 100.9 → 420.4 tok/s at 32 concurrent |
 | 6 | INT8 weight-only quantization | Qwen2.5-1.5B runs on the GPU; memory, speed and quality delta reported | ✅ Done — 1.5B: half the memory of fp16, 3.2× the throughput, +0.5% perplexity (BENCHMARKING §13) |
 | 7 | Streaming FastAPI server (SSE), cancel on disconnect, load-test client | TTFT and inter-token latency under load in `results/server_*.json` | ✅ Done — median TTFT 0.140–0.142 s over HTTP; cancelled clients free their memory |
@@ -48,8 +48,8 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
    - ✅ Four fp32 headline runs repeated 3 times at one commit: 1.54× at 8, 1.66× at 32 (BENCHMARKING §6.1).
    - ✅ Online benchmark run at 4 rates: engine median time-to-first-token 0.109–0.125 s vs 4.971–12.285 s (§10.1).
    - ✅ Engine run-to-run variation answered 2026-12-12 (BENCHMARKING §14.4): on a quiet machine the 0.5B varies 0.4%
-     over 6 runs; earlier swings came from other programs running. Next: clean re-run of the 0.5B comparisons
-     (`run_sweep.py --plan headline,block,int8small,conc`).
+     over 6 runs; earlier swings came from other programs running. Clean re-run of the 0.5B comparisons done the same
+     evening (41 runs, every configuration within 1%).
    - (superseded) Engine run-to-run variation: measured again in the week-8 sweep (BENCHMARKING §14.4) — large for 0.5B
      (314–417 tok/s for one configuration), under 1% for 1.5B. Cause still unmeasured; next step is to record GPU
      clocks and temperature with each run — recorder added 2026-12-12 (`benchmarks/gpu_monitor.py`); next, run
@@ -92,4 +92,5 @@ quality honestly — including if it is slower than fp32 Qwen2.5-0.5B.
 | 2026-12-11 | INT8 weight-only quantization: Qwen2.5-1.5B weights 2.875 → 1.441 GiB, perplexity 15.61 → 15.70 | `results/quant_eval_*.json`, ADR-016 |
 | 2026-12-12 | Charts drawn from `results/` with a value-by-value source list | `scripts/make_plots.py`, `plots/SOURCES.md` |
 | 2026-12-12 | Same-session server vs in-process: HTTP adds −5 to +16 ms to median TTFT, no measurable throughput cost; windowed detokenizer 4.6× less decode work | `results/*_20261212-17*.json`, BENCHMARKING §12.2 |
-| 2026-12-12 | One-setting-at-a-time sweep (32 runs): block size no measurable effect; engine 0.94× HF at 1 request → 2.08× at 64; 1.5B int8 3.22× fp16 over 3 runs | `results/*_20261212-1*.json`, BENCHMARKING §14 |
+| 2026-12-12 | Variation answered (quiet machine: under 1%), then a clean re-run of every 0.5B comparison (41 runs): headline 1.53× / 1.76×; block size within 0.2%; 0.5B int8 −31%; engine ÷ HF 0.89× at 1 → 2.08× at 64 | `results/*_20261212-2*.json`, BENCHMARKING §6.1, §14 |
+| 2026-12-12 | One-setting-at-a-time sweep (32 runs; its 0.5B results superseded by the clean re-run): block size no measurable effect; engine 0.94× HF at 1 request → 2.08× at 64; 1.5B int8 3.22× fp16 over 3 runs | `results/*_20261212-1*.json`, BENCHMARKING §14 |

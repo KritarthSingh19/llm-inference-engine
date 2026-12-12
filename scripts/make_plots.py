@@ -382,9 +382,12 @@ def draw_concurrency(data, path: Path):
     ax.set_xlabel("requests at once (engine: max running; HF: batch size)", color=INK2)
     ax.set_ylim(bottom=0)
     _style(ax, "output tokens / s")
-    multi = [f"{names.get(sy, sy).split(' (')[0]} at {x}: mean of {st['n']}"
-             for sy, pts in data["series"].items() for x, st in pts.items() if st["n"] > 1]
-    runs_note = "one run per point" + (f" ({'; '.join(multi)})" if multi else "")
+    multi = {x: st["n"] for pts in data["series"].values() for x, st in pts.items() if st["n"] > 1}
+    ns = sorted({n for pts in data["series"].values() for st in pts.values() for n in [st["n"]] if n > 1})
+    runs_note = "one run per point" + (
+        f", except at {', '.join(map(str, sorted(multi)))} (means of {ns[0]}–{ns[-1]} runs)"
+        if multi and ns[0] != ns[-1] else f", except at {', '.join(map(str, sorted(multi)))} (means of {ns[0]} runs)"
+        if multi else "")
     _titles(ax, "Throughput as more requests run at once",
             f"Qwen2.5-0.5B, fp32, GTX 1650, 64 requests, commit {data['commit']}\n{runs_note}")
     fig.tight_layout()

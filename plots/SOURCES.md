@@ -7,10 +7,10 @@ the files and commits it came from. Regenerate with `python scripts/make_plots.p
 
 | Requests at once | System | Mean | Min–max | Runs | Commit | Files |
 |---|---|---|---|---|---|---|
-| 8 | HF static | 104.8 | 102.7–106.3 | 3 | 49d64b6 | baseline_hf_static_20261211-143826.json, baseline_hf_static_20261211-144259.json, baseline_hf_static_20261211-144712.json |
-| 8 | Engine | 161.6 | 150.0–169.3 | 3 | 49d64b6 | engine_20261211-144037.json, engine_20261211-144456.json, engine_20261211-144934.json |
-| 32 | HF static | 235.6 | 234.7–236.5 | 3 | 49d64b6 | baseline_hf_static_20261211-143920.json, baseline_hf_static_20261211-144350.json, baseline_hf_static_20261211-144807.json |
-| 32 | Engine | 391.3 | 353.6–419.9 | 3 | 49d64b6 | engine_20261211-144122.json, engine_20261211-144533.json, engine_20261211-145012.json |
+| 8 | HF static | 109.9 | 109.6–110.2 | 4 | 0da824e | baseline_hf_static_20261212-204007.json, baseline_hf_static_20261212-204358.json, baseline_hf_static_20261212-204752.json, baseline_hf_static_20261212-212042.json |
+| 8 | Engine | 168.6 | 166.4–169.6 | 4 | 0da824e | engine_20261212-204158.json, engine_20261212-204551.json, engine_20261212-204943.json, engine_20261212-211911.json |
+| 32 | HF static | 238.8 | 238.3–239.4 | 4 | 0da824e | baseline_hf_static_20261212-204055.json, baseline_hf_static_20261212-204447.json, baseline_hf_static_20261212-204840.json, baseline_hf_static_20261212-212406.json |
+| 32 | Engine | 419.4 | 418.3–420.7 | 10 | 0da824e | engine_20261212-204229.json, engine_20261212-204622.json, engine_20261212-205014.json, engine_20261212-205116.json, engine_20261212-205251.json, engine_20261212-205427.json, engine_20261212-205531.json, engine_20261212-205643.json, engine_20261212-205756.json, engine_20261212-212318.json |
 
 ## ttft_vs_rate.png — median time to first token
 
@@ -33,36 +33,36 @@ the files and commits it came from. Regenerate with `python scripts/make_plots.p
 
 | Model | Weights | Weight GiB | Perplexity | tok/s (runs, min–max) | KV pool GiB | Quality file | Speed files |
 |---|---|---|---|---|---|---|---|
-| 0.5B | fp32 | 1.840 | 23.27 | 345.4 (4, 314.1–416.9) | 0.5 | quant_eval_qwen25-05b-instruct_none_20261211-170714.json | engine_20261212-150245.json, engine_20261212-150454.json, engine_20261212-150656.json, engine_20261212-154519.json |
-| 0.5B | int8 | 0.462 | 23.16 | 266.4 (3, 242.3–290.1) | 0.5 | quant_eval_qwen25-05b-instruct_int8_20261211-201246.json | engine_20261212-154804.json, engine_20261212-155556.json, engine_20261212-160352.json |
+| 0.5B | fp32 | 1.840 | 23.27 | 419.4 (10, 418.3–420.7) | 0.5 | quant_eval_qwen25-05b-instruct_none_20261211-170714.json | engine_20261212-204229.json, engine_20261212-204622.json, engine_20261212-205014.json, engine_20261212-205116.json, engine_20261212-205251.json, engine_20261212-205427.json, engine_20261212-205531.json, engine_20261212-205643.json, engine_20261212-205756.json, engine_20261212-212318.json |
+| 0.5B | int8 | 0.462 | 23.16 | 289.0 (3, 288.8–289.1) | 0.5 | quant_eval_qwen25-05b-instruct_int8_20261211-201246.json | engine_20261212-205613.json, engine_20261212-205725.json, engine_20261212-205838.json |
 | 1.5B | fp16 | 2.875 | 15.61 | 30.1 (3, 30.1–30.2) | 0.1 | quant_eval_qwen25-15b-instruct_none_20261211-202523.json | engine_20261212-155508.json, engine_20261212-160301.json, engine_20261212-161115.json |
-| 1.5B | int8 | 1.441 | 15.70 | 96.8 (3, 96.6–97.3) | 0.5 | quant_eval_qwen25-15b-instruct_int8_20261211-214504.json | engine_20261212-154958.json, engine_20261212-155751.json, engine_20261212-160545.json |
+| 1.5B | int8 | 1.441 | 15.70 | 97.4 (6, 97.1–97.8) | 0.5 | quant_eval_qwen25-15b-instruct_int8_20261211-214504.json | engine_20261212-201154.json, engine_20261212-201411.json, engine_20261212-201627.json, engine_20261212-201845.json, engine_20261212-202102.json, engine_20261212-202320.json |
 
 - 1.5B fp16: KV pool 0.1 GiB; preemptions per run: 50, 50, 50.
 
-## block_size.png — output tok/s, commit 66e5344
+## block_size.png — output tok/s, commit 0da824e
 
 | System | Block size | Mean | Min–max | Runs | Files |
 |---|---|---|---|---|---|
-| Engine | 8 | 308.7 | 303.4–313.4 | 3 | engine_20261212-150203.json, engine_20261212-150410.json, engine_20261212-150613.json |
-| Engine | 16 | 345.4 | 314.1–416.9 | 4 | engine_20261212-150245.json, engine_20261212-150454.json, engine_20261212-150656.json, engine_20261212-154519.json |
-| Engine | 32 | 323.2 | 304.3–341.1 | 3 | engine_20261212-150326.json, engine_20261212-150533.json, engine_20261212-150734.json |
+| Engine | 8 | 419.9 | 419.4–420.1 | 3 | engine_20261212-205045.json, engine_20261212-205220.json, engine_20261212-205355.json |
+| Engine | 16 | 419.4 | 418.3–420.7 | 10 | engine_20261212-204229.json, engine_20261212-204622.json, engine_20261212-205014.json, engine_20261212-205116.json, engine_20261212-205251.json, engine_20261212-205427.json, engine_20261212-205531.json, engine_20261212-205643.json, engine_20261212-205756.json, engine_20261212-212318.json |
+| Engine | 32 | 419.2 | 418.8–419.4 | 3 | engine_20261212-205148.json, engine_20261212-205323.json, engine_20261212-205459.json |
 
-## concurrency.png — output tok/s, commit 66e5344
+## concurrency.png — output tok/s, commit 0da824e
 
 | System | Requests at once | Mean | Min–max | Runs | Files |
 |---|---|---|---|---|---|
-| HF static | 1 | 18.6 | 18.6–18.6 | 1 | baseline_hf_static_20261212-152409.json |
-| HF static | 2 | 27.4 | 27.4–27.4 | 1 | baseline_hf_static_20261212-153448.json |
-| HF static | 4 | 57.5 | 57.5–57.5 | 1 | baseline_hf_static_20261212-154009.json |
-| HF static | 8 | 109.7 | 109.7–109.7 | 1 | baseline_hf_static_20261212-154242.json |
-| HF static | 16 | 130.8 | 130.8–130.8 | 1 | baseline_hf_static_20261212-154446.json |
-| HF static | 32 | 238.3 | 238.3–238.3 | 1 | baseline_hf_static_20261212-154607.json |
-| HF static | 64 | 253.0 | 253.0–253.0 | 1 | baseline_hf_static_20261212-154723.json |
-| Engine | 1 | 17.4 | 17.4–17.4 | 1 | engine_20261212-151605.json |
-| Engine | 2 | 31.0 | 31.0–31.0 | 1 | engine_20261212-152907.json |
-| Engine | 4 | 60.9 | 60.9–60.9 | 1 | engine_20261212-153726.json |
-| Engine | 8 | 167.5 | 167.5–167.5 | 1 | engine_20261212-154112.json |
-| Engine | 16 | 239.1 | 239.1–239.1 | 1 | engine_20261212-154328.json |
-| Engine | 32 | 345.4 | 314.1–416.9 | 4 | engine_20261212-150245.json, engine_20261212-150454.json, engine_20261212-150656.json, engine_20261212-154519.json |
-| Engine | 64 | 526.0 | 526.0–526.0 | 1 | engine_20261212-154635.json |
+| HF static | 1 | 32.2 | 32.2–32.2 | 1 | baseline_hf_static_20261212-210832.json |
+| HF static | 2 | 48.2 | 48.2–48.2 | 1 | baseline_hf_static_20261212-211434.json |
+| HF static | 4 | 79.9 | 79.9–79.9 | 1 | baseline_hf_static_20261212-211809.json |
+| HF static | 8 | 109.9 | 109.6–110.2 | 4 | baseline_hf_static_20261212-204007.json, baseline_hf_static_20261212-204358.json, baseline_hf_static_20261212-204752.json, baseline_hf_static_20261212-212042.json |
+| HF static | 16 | 131.2 | 131.2–131.2 | 1 | baseline_hf_static_20261212-212246.json |
+| HF static | 32 | 238.8 | 238.3–239.4 | 4 | baseline_hf_static_20261212-204055.json, baseline_hf_static_20261212-204447.json, baseline_hf_static_20261212-204840.json, baseline_hf_static_20261212-212406.json |
+| HF static | 64 | 253.2 | 253.2–253.2 | 1 | baseline_hf_static_20261212-212521.json |
+| Engine | 1 | 28.7 | 28.7–28.7 | 1 | engine_20261212-210351.json |
+| Engine | 2 | 54.4 | 54.4–54.4 | 1 | engine_20261212-211123.json |
+| Engine | 4 | 102.3 | 102.3–102.3 | 1 | engine_20261212-211609.json |
+| Engine | 8 | 168.6 | 166.4–169.6 | 4 | engine_20261212-204158.json, engine_20261212-204551.json, engine_20261212-204943.json, engine_20261212-211911.json |
+| Engine | 16 | 240.4 | 240.4–240.4 | 1 | engine_20261212-212129.json |
+| Engine | 32 | 419.4 | 418.3–420.7 | 10 | engine_20261212-204229.json, engine_20261212-204622.json, engine_20261212-205014.json, engine_20261212-205116.json, engine_20261212-205251.json, engine_20261212-205427.json, engine_20261212-205531.json, engine_20261212-205643.json, engine_20261212-205756.json, engine_20261212-212318.json |
+| Engine | 64 | 526.8 | 526.8–526.8 | 1 | engine_20261212-212433.json |

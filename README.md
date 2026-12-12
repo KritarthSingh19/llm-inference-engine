@@ -3,10 +3,10 @@
 An LLM inference engine built from scratch — **paged KV cache** and **continuous batching**, the core ideas
 behind servers like vLLM — that runs on a 4 GB laptop GPU and produces **exactly the same output as Hugging Face**.
 
-- **1.54× and 1.66× the throughput** of Hugging Face `generate()` with 8 and 32 requests at once, rising to
-  2.08× at 64; level with it (0.94×) when there is only one request and nothing to batch.
+- **1.53× and 1.76× the throughput** of Hugging Face `generate()` with 8 and 32 requests at once, rising to
+  2.08× at 64; 11% slower (0.89×) when there is only one request and nothing to batch.
 - **~0.1 s median time to first token** when requests arrive over time, against 5–12 s for a naive Hugging Face server.
-- **INT8 weights** fit Qwen2.5-1.5B in 1.44 GiB on the same card, at **3.22× the throughput of fp16** for +0.5%
+- **INT8 weights** fit Qwen2.5-1.5B in 1.44 GiB on the same card, at **3.23× the throughput of fp16** for +0.5%
   perplexity.
 
 ![Offline throughput, engine vs naive HF](plots/engine_vs_hf.png)
@@ -16,14 +16,14 @@ behind servers like vLLM — that runs on a 4 GB laptop GPU and produces **exact
 NVIDIA GTX 1650 (4 GB) · fp32 · Qwen2.5-0.5B-Instruct · the same 64 requests for every system
 (128-token prompts, 16–256 output tokens each, 8,698 output tokens in total, greedy decoding).
 
-**All requests at once (offline)** — mean of 3 runs, range in brackets:
+**All requests at once (offline)** — mean of 4 runs (engine at 32: 10), range in brackets, on a quiet machine:
 
 | Requests at once | System | Output tokens/s | p95 completion time | Wasted compute |
 |---|---|---|---|---|
-| 8 | HF `generate()`, static batches | 104.8 (102.7–106.3) | 83.0 s | 42.2% |
-| 8 | **This engine** | **161.6** (150.0–169.3) — **1.54×** | **47.7 s** (−43%) | **0%** |
-| 32 | HF `generate()`, static batches | 235.6 (234.7–236.5) | 36.9 s | 45.6% |
-| 32 | **This engine** | **391.3** (353.6–419.9) — **1.66×** | **19.2 s** (−48%) | **0%** |
+| 8 | HF `generate()`, static batches | 109.9 (109.6–110.2) | 79.2 s | 42.2% |
+| 8 | **This engine** | **168.6** (166.4–169.6) — **1.53×** | **45.7 s** (−42%) | **0%** |
+| 32 | HF `generate()`, static batches | 238.8 (238.4–239.4) | 36.4 s | 45.6% |
+| 32 | **This engine** | **419.4** (418.3–420.7) — **1.76×** | **18.6 s** (−49%) | **0%** |
 
 **Requests arriving over time (online)** — at most 32 at once, one run per rate:
 
@@ -42,17 +42,16 @@ run each ([BENCHMARKING §13](docs/BENCHMARKING.md#13-int8-weights--memory-quali
 
 | Model | Weights | Weight memory | WikiText-2 perplexity | Output tokens/s, 32 at once: mean (min–max, runs) |
 |---|---|---|---|---|
-| Qwen2.5-0.5B | fp32 | 1.84 GiB | 23.27 | 345.4 (314.1–416.9, 4) |
-| Qwen2.5-0.5B | int8 | **0.46 GiB** | 23.16 | 266.4 (242.3–290.1, 3) — 23% slower: dequantizing costs time when the model already fits |
+| Qwen2.5-0.5B | fp32 | 1.84 GiB | 23.27 | 419.4 (418.3–420.7, 10) |
+| Qwen2.5-0.5B | int8 | **0.46 GiB** | 23.16 | 289.0 (288.8–289.1, 3) — 31% slower: dequantizing costs time when the model already fits |
 | Qwen2.5-1.5B | fp16 | 2.88 GiB | 15.61 | 30.1 (30.1–30.2, 3) — only a 0.1 GiB KV pool fits; 50 preemptions per run |
-| Qwen2.5-1.5B | int8 | **1.44 GiB** | 15.70 | **96.8** (96.6–97.3, 3) — **3.22×** |
+| Qwen2.5-1.5B | int8 | **1.44 GiB** | 15.70 | **97.4** (97.1–97.8, 6) — **3.23×** |
 
 ![INT8: memory, perplexity and throughput](plots/int8.png)
 
 **One setting at a time** ([BENCHMARKING §14](docs/BENCHMARKING.md#14-one-setting-at-a-time-week-8)): the engine's
-lead over naive HF grows with load — 0.94× with one request at a time (nothing to batch, so the scheduler is pure
-overhead), 1.53× at 8, **2.08× at 64** — and the KV block size (8 / 16 / 32) makes no difference measurable above
-run-to-run noise.
+lead over naive HF grows with load — 0.89× with one request at a time (nothing to batch, so the scheduler is pure
+overhead), 1.53× at 8, **2.08× at 64** — and the KV block size (8 / 16 / 32) makes no difference (within 0.2%).
 
 ![Throughput vs requests at once](plots/concurrency.png)
 
@@ -65,13 +64,12 @@ run-to-run noise.
 
 ### Limitations
 
-- Few runs: offline comparisons are means of 3–4 runs, online numbers and the concurrency sweep single runs.
-- On a quiet machine both models vary by under 1% between runs (0.5B: 418.99–420.59 tok/s over 6 runs). Other
-  programs on the laptop — even an idle server process — slow the 0.5B engine by 5–25% while leaving the 1.5B almost
-  untouched, so some 0.5B results above (block size, 0.5B int8, the concurrency curve, and the INT8 table's 345.4)
-  came from noisier sessions and are being re-run
-  ([BENCHMARKING §14.4](docs/BENCHMARKING.md#144-run-to-run-variation-05b)).
-- With one request at a time the engine is 6% slower than HF: batching is where its advantage comes from.
+- Few runs: offline comparisons are means of 3–10 runs; online numbers and most concurrency-sweep points are single runs.
+- Results are sensitive to other programs: on a quiet machine every configuration varies by under 1%, but other
+  programs on the laptop — even an idle server process — slowed the 0.5B engine by 5–25%. All 0.5B offline results
+  above are from a clean re-run with no other Python process running
+  ([BENCHMARKING §14.4](docs/BENCHMARKING.md#144-run-to-run-variation-05b)); the online results are from earlier sessions.
+- With one request at a time the engine is 11% slower than HF: batching is where its advantage comes from.
 - Prompts are random tokens: valid for speed, silent on answer quality.
 - One GPU; the main comparisons use one model (Qwen2.5-0.5B), with Qwen2.5-1.5B only in the INT8 runs.
 - The baseline is naive Hugging Face `generate()`, not an optimised server such as vLLM.
@@ -103,10 +101,12 @@ Full design: [docs/DESIGN.md](docs/DESIGN.md).
   off.** All comparisons force plain greedy decoding, otherwise the baseline would be doing different work.
 - **Profile, don't guess.** The first optimisation, based on a guess, gained only 1–9%. Profiling then
   found the two changes that took the engine from 109.7 to 420.4 tokens/s.
-- **Not every knob matters.** KV block size 8, 16 and 32 gave overlapping results (308.7 / 345.4 / 323.2 tok/s),
-  so the default stays 16.
-- **INT8 is for fitting, not for speed.** It made the 0.5B model 23% slower (each step converts the weights back to
-  fp32) and the 1.5B model 3.22× faster than fp16 — because fp16 is slow on this GPU and left too little memory for
+- **Not every knob matters.** KV block size 8, 16 and 32 gave 419.9 / 419.4 / 419.2 tok/s — within 0.2% — so the
+  default stays 16.
+- **Measure on a quiet machine.** An idle server in another window cost the 0.5B engine 5%, and unrecorded background
+  work up to 25%; the GPU's own clocks and temperature (now recorded with every run) explained almost none of it.
+- **INT8 is for fitting, not for speed.** It made the 0.5B model 31% slower (each step converts the weights back to
+  fp32) and the 1.5B model 3.23× faster than fp16 — because fp16 is slow on this GPU and left too little memory for
   the KV cache.
 
 Each decision and its evidence: [docs/DECISIONS.md](docs/DECISIONS.md).

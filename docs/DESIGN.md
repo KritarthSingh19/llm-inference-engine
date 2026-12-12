@@ -304,8 +304,8 @@ storage format, so nothing is rounded, at half the memory of fp32 — then quant
 
 **Cost.** Each step converts every int8 weight to fp32 before multiplying, so it moves more memory than fp32
 weights would (one byte read and four written per weight for the conversion, then four read by the matmul).
-Measured (BENCHMARKING §13–14, three or more runs each at one commit): Qwen2.5-0.5B with int8 weights is 23%
-slower than fp32 (266.4 vs 345.4 tok/s), while Qwen2.5-1.5B with int8 weights is 3.22× faster than fp16 (96.8 vs
+Measured (BENCHMARKING §13–14, three or more runs each on a quiet machine): Qwen2.5-0.5B with int8 weights is 31%
+slower than fp32 (289.0 vs 419.4 tok/s), while Qwen2.5-1.5B with int8 weights is 3.23× faster than fp16 (97.4 vs
 30.1 tok/s) with half the weight memory and +0.5% perplexity. INT8 here is for fitting the bigger model, not for speeding up the small one.
 
 **Not exact by design.** Unlike every other part of the engine, a quantized model's logits differ from the

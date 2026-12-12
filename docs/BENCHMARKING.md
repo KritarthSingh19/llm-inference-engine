@@ -75,7 +75,27 @@ measured by the online benchmark (§10) and the server load test (§12).
 
 ### 6.1 Headline — fp32 (the right dtype for this GPU; see §7)
 
-**Repeated runs.** Each configuration was run 3 times in a row on 2026-12-11, at one commit (`49d64b6`),
+**Clean re-run — the figures to quote.** 2026-12-12, 20:40–21:25, commit `0da824e`, `run_sweep.py --plan
+headline,block,int8small,conc` with no other Python process running (§14.4). Values are mean (min–max); the runs of
+other plans with identical settings join these groups (engine at 32: 10 runs).
+
+| System | Concurrency | Runs | Output tok/s | p50 latency (s) | p95 latency (s) | Wasted |
+|---|---|---|---|---|---|---|
+| HF static | 8 | 4 | 109.88 (109.64–110.23) | 43.59 (43.45–43.68) | 79.16 (78.91–79.33) | 42.2% |
+| **Engine** | 8 | 4 | **168.58** (166.39–169.58) | 25.64 (25.49–25.96) | 45.69 (45.43–46.30) | 0% |
+| HF static | 32 | 4 | 238.75 (238.35–239.39) | 27.08 (27.00–27.12) | 36.43 (36.33–36.49) | 45.6% |
+| **Engine** | 32 | 10 | **419.40** (418.26–420.66) | 12.10 (12.06–12.13) | 18.58 (18.54–18.62) | 0% |
+
+| Concurrency | Throughput, ratio of means | Range (engine worst ÷ HF best … engine best ÷ HF worst) | p95 latency |
+|---|---|---|---|
+| 8 | **1.53×** | 1.51× … 1.55× | **−42.3%** |
+| 32 | **1.76×** | 1.75× … 1.77× | **−49.0%** |
+
+Every configuration varied by under 1% (coefficient of variation 0.17–0.87%). Files: `baseline_hf_static_20261212-204007.json`
+… `engine_20261212-212318.json`; the full list per group is in `plots/SOURCES.md`.
+
+**Earlier repeated runs** (2026-12-11, commit `49d64b6`; superseded — the engine's 6–9% spread there came from other
+programs running, §14.4, and pulled its means down: 1.54× and 1.66×). Each configuration was run 3 times in a row on 2026-12-11, at one commit (`49d64b6`),
 in the order HF 8 → HF 32 → engine 8 → engine 32, three rounds. Values are mean (min–max).
 
 | System | Concurrency | Output tok/s | p50 latency (s) | p95 latency (s) | Wasted |
@@ -114,7 +134,7 @@ batch identical to the contiguous reference (`correctness_vs_hf_20261211-143647.
 | Engine | 32 | 420.39 | 18.501 | `1421b23` | `engine_20261211-034600.json` |
 
 Those single runs gave 1.56× and 1.76×. Both sit inside the repeated runs' ranges, but 1.76× is near the top of
-its range, so the repeated means (1.54× and 1.66×) are the figures to quote.
+its range. The clean re-run above (1.53× and 1.76×) supersedes both.
 
 ### 6.2 fp16 runs (before the dtype finding)
 
@@ -194,10 +214,10 @@ State these wherever the results are shown:
 1. **Online results are single runs.** The time-to-first-token results (§10.1) come from one run per rate,
    with one seeded arrival sequence each. The size of the gap is clear, but exact multiples should be quoted as ranges.
 2. **Random-token prompts.** Fine for measuring speed; says nothing about the quality of the answers.
-3. **Few repeats, and large variation for the 0.5B model.** Offline comparisons use 3–4 runs per configuration and
-   the concurrency sweep one. The 0.5B engine varied 6–9% within the §6.1 rounds and 314–417 tok/s for one
-   configuration in the week-8 sweep; the 1.5B under 1%. Cause not measured (§14.4). Comparisons are made only within
-   one session and commit.
+3. **Few repeats, and sensitivity to other programs.** Offline comparisons use 3–10 runs per configuration and the
+   concurrency sweep one per point. On a quiet machine every configuration varies by under 1%; other programs running
+   on the laptop slowed the 0.5B engine by 5–25% (§14.4). The clean re-runs (§6.1, §14) ran with no other Python
+   process; the sweep runner now refuses to start otherwise. Results from noisier sessions are kept but marked superseded.
 4. **One GPU; the main comparisons on one model** (Qwen2.5-0.5B), with Qwen2.5-1.5B only in the INT8 runs.
 5. **The baseline is naive HF `generate()`**, not vLLM or another optimised server.
 6. **`-dirty` in the recorded git commit of the existing results.** Until 2026-12-11 the check also counted
@@ -270,7 +290,7 @@ Files (`results/`): `online_engine_r1_20261211-145154.json`, `online_engine_r2_2
   batch in progress to finish before its own batch starts. That is 46–99× lower for the engine at the median.
 - **End-to-end:** the engine's p95 is 50–64% lower at every rate.
 - **Throughput:** at the lowest rate both systems are limited by how fast requests arrive (99.21 vs 91.33 tok/s);
-  at the highest rate the engine delivers 1.54× HF's throughput.
+  at the highest rate the engine delivers 1.54× HF's throughput (this online ratio is unrelated to the offline 1.53×).
 - **Load:** the engine never needed more than 27 of its 32 slots (`max_running` 12, 18, 26, 27) and never preempted.
 - **Caveat on HF's time per token:** HF returns a whole batch at once, so a short request's "finish" is the end of its
   batch. That inflates HF's time-per-token figures (p95 524–824 ms); they describe when results become available,
@@ -449,10 +469,10 @@ idle machine. One run each.
 | Qwen2.5-1.5B | int8 | 0.5 GiB | 2.25 GiB | **97.3** | 57.5 / 82.0 s | 32 | 0 | `engine_20261211-221424.json` |
 | Qwen2.5-1.5B | fp16 | 0.1 GiB | 3.11 GiB | 30.2 | 168.5 / 271.1 s | 27 | 50 (7,457 tokens recomputed) | `engine_20261211-221950.json` |
 
-- **0.5B: int8 is slower than fp32** (249.9 vs a mean of 391.3 here, from different commits; 23% slower in the
-  same-commit repeats of §14.3). This was expected (DESIGN §12): every step converts the int8 weights to fp32
+- **0.5B: int8 is slower than fp32** (249.9 vs a mean of 391.3 here, from different commits; 31% slower in the
+  clean same-commit repeats of §14.3). This was expected (DESIGN §12): every step converts the int8 weights to fp32
   before multiplying.
-- **1.5B: int8 is 3.2× faster than fp16** (97.3 vs 30.2 tok/s; 3.22× over three runs each in §14.3), using 0.86 GiB less peak memory while holding a 5×
+- **1.5B: int8 is 3.2× faster than fp16** (97.3 vs 30.2 tok/s; 3.23× over repeated runs in §14.3), using 0.86 GiB less peak memory while holding a 5×
   larger KV pool. Two causes, which this run does not separate: fp16 matmuls are slow on this GPU (§7, ADR-009),
   and the fp16 model left room for only a 0.1 GiB pool, so the scheduler preempted 50 times. The perplexity eval,
   which has no KV pool, shows the same 3.3× gap, so the slow fp16 arithmetic is a large part of it.
@@ -483,53 +503,59 @@ All 32 runs by `scripts/run_sweep.py` on 2026-12-12, at commit `66e5344`, on the
 | `conc` | requests at once 1, 2, 4, 8, 16, 32, 64 — engine and naive HF | fp32, 0.5B | 1 each |
 | `int8` | 0.5B int8, 1.5B int8, 1.5B fp16 (0.1 GiB pool) | engine, 32 at once | 3 each |
 
-### 14.1 Block size — no measurable effect
+Superseded first pass: the morning sweep at commit `66e5344` (files `*_20261212-15*.json`, `*_20261212-160*.json`,
+`*_20261212-161*.json`) ran while other programs were active, and its 0.5B results varied by up to 25% (§14.4). The
+1.5B results from it are kept: that model varies by under 1% in any session. The tables below use the clean re-run
+at commit `0da824e` (2026-12-12, 20:40–21:25, no other Python process), unless stated.
+
+### 14.1 Block size — no effect
 
 | Block size | Output tok/s, mean (min–max) | Runs |
 |---|---|---|
-| 8 | 308.7 (303.4–313.4) | 3 |
-| 16 | 345.4 (314.1–416.9) | 4 — the `conc` plan's 32-at-once run has the same settings and joins this group |
-| 32 | 323.2 (304.3–341.1) | 3 |
+| 8 | 419.88 (419.38–420.13) | 3 |
+| 16 | 419.40 (418.26–420.66) | 10 (the default configuration, shared with §6.1 and §14.3) |
+| 32 | 419.16 (418.81–419.43) | 3 |
 
-The three ranges overlap. Without the one 416.9 run, block 16's three runs (314.1–331.9) sit between the other
-two sizes. Decode attention gathers keys and values through the block table either way, and with a 0.5 GiB pool
-none of the sizes ran out of blocks (no preemptions), so a large difference was not expected. **Block size 16
-stays the default; this run gives no reason to change it.**
+All three are within 0.2% of each other, and the spread of each is under 0.3%. Decode attention gathers keys and
+values through the block table either way, and with a 0.5 GiB pool none of the sizes ran out of blocks (no
+preemptions). **Block size 16 stays the default.** (The morning pass gave 308.7 / 345.4 / 323.2 tok/s with overlapping
+25%-wide ranges — the same conclusion, but by luck.)
 
 ### 14.2 Requests at once — the engine's lead grows with load
 
 | Requests at once | Naive HF tok/s | HF wasted compute | Engine tok/s | Engine ÷ HF |
 |---|---|---|---|---|
-| 1 | 18.6 | 0% | 17.4 | **0.94×** |
-| 2 | 27.4 | 25.7% | 31.0 | 1.13× |
-| 4 | 57.5 | 36.8% | 60.9 | 1.06× |
-| 8 | 109.7 | 42.2% | 167.5 | 1.53× |
-| 16 | 130.8 | 45.0% | 239.1 | 1.83× |
-| 32 | 238.3 | 45.6% | 345.4 (mean of 4) | 1.45× (1.75× against the single `conc` run, 416.9) |
-| 64 | 253.0 | 46.9% | 526.0 | **2.08×** |
+| 1 | 32.16 | 0% | 28.73 | **0.89×** |
+| 2 | 48.20 | 25.7% | 54.39 | 1.13× |
+| 4 | 79.92 | 36.8% | 102.27 | 1.28× |
+| 8 | 109.88 (mean of 4) | 42.2% | 168.58 (mean of 4) | 1.53× |
+| 16 | 131.18 | 45.0% | 240.44 | 1.83× |
+| 32 | 238.75 (mean of 4) | 45.6% | 419.40 (mean of 10) | 1.76× |
+| 64 | 253.24 | 46.9% | 526.81 | **2.08×** |
 
-- **At 1 request at a time the engine is 6% slower than HF.** There is nothing to batch, so the scheduler, block
+- **With one request at a time the engine is 11% slower than HF.** There is nothing to batch, so the scheduler, block
   tables and Python per-step work are pure overhead. Continuous batching pays off only once requests share steps.
-- **HF's waste grows with batch size** (0% → 47%): a static batch runs until its longest request ends, so short
-  requests sit idle. The engine wastes nothing at any size.
-- **The engine keeps scaling to 64; HF flattens** (238 → 253 tok/s from 32 to 64) because its batch of 64 spends
+- **HF's waste grows with batch size** (0% → 47%): a static batch runs until its longest request ends. The engine wastes
+  nothing at any size.
+- **The engine keeps scaling to 64; HF flattens** (238.75 → 253.24 tok/s from 32 to 64), because its batch of 64 spends
   almost half its compute on finished requests.
-- One run per point except engine at 32. The engine's jump from 4 (60.9) to 8 (167.5) is larger than 2×; with one run
-  per point and the variation described in §14.4, this is not interpreted further.
+- Points other than 8 and 32 are single runs; given the under-1% spread of the repeated points, single clean runs are
+  close to their means. The morning pass's low-concurrency points were badly disturbed (engine at 1: 17.42 tok/s then,
+  28.73 now) — its "4 → 8 jump" was noise.
 
-### 14.3 INT8 repeats — the week-6 single runs hold
+### 14.3 INT8 repeats
 
-| Configuration | Output tok/s, mean (min–max) | Runs | Week-6 single run (§13.2) |
+| Configuration | Output tok/s, mean (min–max) | Runs | Commit |
 |---|---|---|---|
-| 0.5B fp32 (block 16 group, same commit) | 345.4 (314.1–416.9) | 4 | 391.3 (3 runs, commit `49d64b6`) |
-| 0.5B int8 | 266.4 (242.3–290.1) | 3 | 249.9 |
-| 1.5B int8 | **96.8** (96.6–97.3) | 3 | 97.3 |
-| 1.5B fp16, 0.1 GiB pool | 30.1 (30.1–30.2) | 3 | 30.2 |
+| 0.5B fp32 | 419.40 (418.26–420.66) | 10 | `0da824e` |
+| 0.5B int8 | 288.99 (288.84–289.11) | 3 | `0da824e` |
+| 1.5B int8 | **97.37** (97.14–97.75) | 6 | `c21fbf6` (repeat plan, quiet machine) |
+| 1.5B fp16, 0.1 GiB pool | 30.12 (30.08–30.17) | 3 | `66e5344` (morning pass; 1.5B unaffected by the noise) |
 
-- **1.5B: int8 is 3.22× faster than fp16**, now from three runs each with almost no spread; every fp16 run was
-  preempted 50 times (7,457 tokens recomputed).
-- **0.5B: int8 is 23% slower than fp32 at the same commit** (266.4 vs 345.4). Every int8 run (≤ 290.1) was slower
-  than every fp32 run (≥ 314.1). The week-6 figure of 36% compared against fp32 runs from an earlier commit.
+- **0.5B: int8 is 31% slower than fp32** (288.99 vs 419.40), every run of one below every run of the other. The earlier
+  figures (36% at week 6 across commits, 23% in the noisy morning pass) both came from disturbed comparisons.
+- **1.5B: int8 is 3.23× faster than fp16** (97.37 vs 30.12); every fp16 run was preempted 50 times (7,457 tokens
+  recomputed). The week-6 single runs (97.3 and 30.2) hold.
 
 ### 14.4 Run-to-run variation (0.5B)
 
@@ -568,10 +594,9 @@ Cortex Power Plan".
 - The "GPU idle" reason that the driver also reports falls exactly as the power-cap share rises; it is the driver's
   label for those samples, not evidence that the GPU was starved.
 
-**Consequence.** The 0.5B results measured while other programs may have been running — the §14 block-size, 0.5B int8
-and concurrency results, and possibly the §6.1 headline (engine 6–9% spread) — are less precise than their ranges
-suggest. The 1.5B results are unaffected. `run_sweep.py` now refuses to start, and stops before the next run, while
-any other Python process is running. Planned clean re-run of the 0.5B comparisons (41 runs, ~53 min):
+**Consequence.** The 0.5B results measured while other programs may have been running were re-run on a quiet machine:
+41 runs at commit `0da824e`, 0 failed, every configuration within 1% (§6.1, §14.1–14.3). `run_sweep.py` now refuses
+to start, and stops before the next run, while any other Python process is running. The command used:
 
 ```powershell
 python scripts/run_sweep.py --plan headline,block,int8small,conc

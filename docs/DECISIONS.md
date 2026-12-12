@@ -53,7 +53,7 @@ paged = contiguous on the real model.
 
 **Consequences.** Attention must collect keys and values through each request's block list.
 Block sizes 8, 16 and 32 were compared in week 8: no difference measurable above run-to-run noise
-(308.7 / 345.4 / 323.2 tok/s, overlapping ranges; BENCHMARKING §14.1), so 16 stays.
+(clean re-run: 419.9 / 419.4 / 419.2 tok/s, within 0.2%; BENCHMARKING §14.1), so 16 stays.
 
 ## ADR-003 — Scheduler: first come first served, decode first, preempt the newest by recompute
 **Context.** When the KV pool fills up, some request has to give its memory back. Two options: copy its
@@ -273,10 +273,10 @@ compute (slower on this GPU).
 
 **Evidence.** `tests/test_quant.py`: per-weight error within half a step; logits within cosine 0.99 of fp32 on
 tiny models; batching still exact with an int8 model. On the GTX 1650 (BENCHMARKING §13): Qwen2.5-1.5B weights
-2.875 → 1.441 GiB, perplexity 15.61 → 15.70, throughput 30.1 → 96.8 tok/s against fp16; Qwen2.5-0.5B weights
-1.840 → 0.462 GiB, perplexity 23.27 → 23.16, throughput 345.4 → 266.4 tok/s against fp32 (three or more runs
-each at commit `66e5344`, BENCHMARKING §14.3).
+2.875 → 1.441 GiB, perplexity 15.61 → 15.70, throughput 30.1 → 97.4 tok/s against fp16 (3.23×); Qwen2.5-0.5B weights
+1.840 → 0.462 GiB, perplexity 23.27 → 23.16, throughput 419.4 → 289.0 tok/s against fp32 (clean re-run at commit
+`0da824e`, 10 and 3 runs, BENCHMARKING §14.3).
 
-**Consequences.** It makes Qwen2.5-0.5B 23% *slower* than fp32, as expected, because each step reads the int8 weights and
+**Consequences.** It makes Qwen2.5-0.5B 31% *slower* than fp32, as expected, because each step reads the int8 weights and
 writes and reads an fp32 copy; the point is fitting the 1.5B model. A fused int8 kernel would remove that cost and
 is out of scope. Quality is reported as perplexity, not assumed.
