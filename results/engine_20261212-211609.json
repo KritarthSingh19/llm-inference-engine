@@ -1,0 +1,1723 @@
+{
+  "benchmark": "engine",
+  "dev_only": false,
+  "git_commit": "0da824e",
+  "env": {
+    "python": "3.12.10",
+    "os": "Windows 11",
+    "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "torch": "2.14.1+cu126",
+    "torch_cuda": "12.6",
+    "transformers": "5.27.0",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce GTX 1650",
+    "gpu_mem_gib": 4.0,
+    "compute_capability": "7.5"
+  },
+  "config": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "num_requests": 64,
+    "prompt_len": 128,
+    "min_new": 16,
+    "max_new": 256,
+    "seed": 0,
+    "max_num_seqs": 4,
+    "max_num_batched_tokens": 2048,
+    "block_size": 16,
+    "kv_gib": 0.5,
+    "device": "auto",
+    "dtype": "torch.float32",
+    "quant": "none",
+    "num_blocks": 1365,
+    "generation": {
+      "do_sample": false,
+      "repetition_penalty": 1.0,
+      "eos": "ignored"
+    }
+  },
+  "memory": {
+    "weights_gib": 1.84,
+    "kv_pool_gib": 0.5,
+    "peak_allocated_gib": 2.382
+  },
+  "engine_stats": {
+    "steps": 2279,
+    "max_running": 4,
+    "preemptions": 0,
+    "recomputed_tokens": 0
+  },
+  "gpu_monitor": {
+    "available": true,
+    "samples": 162,
+    "interval_ms": 500,
+    "clocks.sm": {
+      "min": 1695.0,
+      "median": 1785.0,
+      "max": 1785.0
+    },
+    "clocks.mem": {
+      "min": 6000.0,
+      "median": 6000.0,
+      "max": 6000.0
+    },
+    "temperature.gpu": {
+      "min": 62.0,
+      "median": 64.0,
+      "max": 66.0
+    },
+    "power.draw": {
+      "min": 29.55,
+      "median": 35.065,
+      "max": 50.21
+    },
+    "utilization.gpu": {
+      "min": 44.0,
+      "median": 55.0,
+      "max": 64.0
+    },
+    "pstates": [
+      "P0"
+    ],
+    "clock_reasons": {
+      "sw_power_cap": 0.16,
+      "gpu_idle": 0.79
+    },
+    "window_s": [
+      0.601,
+      85.651
+    ],
+    "samples_raw": [
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 62.0,
+        "power.draw": 32.62,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 0,
+        "t": 1.102
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 62.0,
+        "power.draw": 33.75,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 0,
+        "t": 1.637
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 62.0,
+        "power.draw": 34.28,
+        "utilization.gpu": 54.0,
+        "pstate": "P0",
+        "reasons": 0,
+        "t": 2.167
+      },
+      {
+        "clocks.sm": 1740.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 41.2,
+        "utilization.gpu": 54.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 2.673
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 62.0,
+        "power.draw": 34.26,
+        "utilization.gpu": 53.0,
+        "pstate": "P0",
+        "reasons": 0,
+        "t": 3.202
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 62.0,
+        "power.draw": 34.36,
+        "utilization.gpu": 50.0,
+        "pstate": "P0",
+        "reasons": 0,
+        "t": 3.732
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.43,
+        "utilization.gpu": 50.0,
+        "pstate": "P0",
+        "reasons": 0,
+        "t": 4.265
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 62.0,
+        "power.draw": 34.47,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 0,
+        "t": 4.797
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.61,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 0,
+        "t": 5.314
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 33.49,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 5.847
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.08,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 6.378
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 33.16,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 6.898
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.79,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 7.428
+      },
+      {
+        "clocks.sm": 1740.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 48.66,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 7.936
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.97,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 8.464
+      },
+      {
+        "clocks.sm": 1710.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 43.29,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 8.982
+      },
+      {
+        "clocks.sm": 1770.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 48.78,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 9.499
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 35.33,
+        "utilization.gpu": 59.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 10.031
+      },
+      {
+        "clocks.sm": 1740.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 47.22,
+        "utilization.gpu": 59.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 10.549
+      },
+      {
+        "clocks.sm": 1710.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 41.49,
+        "utilization.gpu": 57.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 11.066
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.43,
+        "utilization.gpu": 57.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 11.597
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.55,
+        "utilization.gpu": 57.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 12.129
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.6,
+        "utilization.gpu": 57.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 12.644
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.69,
+        "utilization.gpu": 50.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 13.165
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.68,
+        "utilization.gpu": 50.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 13.694
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.88,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 14.211
+      },
+      {
+        "clocks.sm": 1695.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.32,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 14.721
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.82,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 15.247
+      },
+      {
+        "clocks.sm": 1770.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 33.7,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 15.767
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 33.73,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 16.297
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 35.09,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 16.828
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 35.11,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 17.345
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 35.21,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 17.864
+      },
+      {
+        "clocks.sm": 1710.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 46.92,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 18.382
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 35.08,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 18.911
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 35.15,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 19.429
+      },
+      {
+        "clocks.sm": 1770.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 48.74,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 19.947
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.59,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 20.478
+      },
+      {
+        "clocks.sm": 1695.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 47.92,
+        "utilization.gpu": 54.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 20.988
+      },
+      {
+        "clocks.sm": 1770.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 40.42,
+        "utilization.gpu": 54.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 21.5
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.19,
+        "utilization.gpu": 63.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 22.029
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 33.46,
+        "utilization.gpu": 63.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 22.561
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 35.12,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 23.092
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.44,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 23.612
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 35.3,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 24.142
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.35,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 24.659
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.82,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 25.179
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.13,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 25.71
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.77,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 26.241
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.61,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 26.76
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 34.53,
+        "utilization.gpu": 54.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 27.291
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.46,
+        "utilization.gpu": 54.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 27.808
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.47,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 28.339
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 33.72,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 28.857
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.83,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 29.39
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.87,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 29.92
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 36.08,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 30.437
+      },
+      {
+        "clocks.sm": 1755.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 44.97,
+        "utilization.gpu": 57.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 30.942
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.97,
+        "utilization.gpu": 57.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 31.472
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.52,
+        "utilization.gpu": 62.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 32.005
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.02,
+        "utilization.gpu": 62.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 32.536
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.96,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 33.053
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.25,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 33.572
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.48,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 34.102
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.35,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 34.635
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 33.85,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 35.154
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.31,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 35.683
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.49,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 36.2
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.51,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 36.72
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.56,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 37.25
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.67,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 37.782
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.86,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 38.312
+      },
+      {
+        "clocks.sm": 1710.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 66.0,
+        "power.draw": 50.21,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 38.821
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.48,
+        "utilization.gpu": 64.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 39.347
+      },
+      {
+        "clocks.sm": 1740.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 48.47,
+        "utilization.gpu": 54.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 39.869
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 33.36,
+        "utilization.gpu": 54.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 40.395
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.41,
+        "utilization.gpu": 49.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 40.925
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.31,
+        "utilization.gpu": 49.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 41.457
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.39,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 41.987
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.27,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 42.518
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.94,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 43.034
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.15,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 43.566
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.48,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 44.096
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.2,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 44.617
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.66,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 45.146
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.64,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 45.664
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 66.0,
+        "power.draw": 35.87,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 46.177
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.64,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 46.699
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 33.52,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 47.229
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.05,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 47.761
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 33.72,
+        "utilization.gpu": 54.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 48.278
+      },
+      {
+        "clocks.sm": 1740.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 66.0,
+        "power.draw": 34.91,
+        "utilization.gpu": 54.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 48.79
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.08,
+        "utilization.gpu": 63.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 49.314
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.54,
+        "utilization.gpu": 63.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 49.846
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.01,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 50.365
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 37.33,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 50.895
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.77,
+        "utilization.gpu": 59.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 51.412
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.67,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 51.932
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.59,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 52.462
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.43,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 52.979
+      },
+      {
+        "clocks.sm": 1710.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 40.63,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 53.49
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.56,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 54.015
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.0,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 54.546
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.69,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 55.064
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.6,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 55.595
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.01,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 56.111
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.57,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 56.632
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.66,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 57.161
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.6,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 57.679
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.63,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 58.197
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.93,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 58.716
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.74,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 59.246
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 36.12,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 59.763
+      },
+      {
+        "clocks.sm": 1770.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 37.82,
+        "utilization.gpu": 53.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 60.268
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.89,
+        "utilization.gpu": 53.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 60.797
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.81,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 61.314
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.05,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 61.832
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 37.11,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 62.363
+      },
+      {
+        "clocks.sm": 1770.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 34.24,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 62.867
+      },
+      {
+        "clocks.sm": 1740.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 48.26,
+        "utilization.gpu": 59.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 63.388
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.83,
+        "utilization.gpu": 59.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 63.914
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.93,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 64.431
+      },
+      {
+        "clocks.sm": 1770.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 46.83,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 64.94
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.95,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 65.465
+      },
+      {
+        "clocks.sm": 1695.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 66.0,
+        "power.draw": 37.22,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 65.985
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 34.76,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 66.516
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.54,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 67.046
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.5,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 67.58
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.1,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 68.109
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 34.31,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 68.628
+      },
+      {
+        "clocks.sm": 1770.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 48.55,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 69.136
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.0,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 69.662
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.07,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 70.192
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 66.0,
+        "power.draw": 34.2,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 70.724
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.36,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 71.257
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 35.32,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 71.786
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.68,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 72.319
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 32.41,
+        "utilization.gpu": 52.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 72.85
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.25,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 73.366
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 34.53,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 73.886
+      },
+      {
+        "clocks.sm": 1770.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.41,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 74.403
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.54,
+        "utilization.gpu": 51.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 74.934
+      },
+      {
+        "clocks.sm": 1740.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 66.0,
+        "power.draw": 35.64,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 4,
+        "t": 75.444
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.33,
+        "utilization.gpu": 55.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 75.969
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.79,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 76.5
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.06,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 77.019
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 35.99,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 77.55
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 32.62,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 78.072
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 65.0,
+        "power.draw": 33.76,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 78.6
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 33.89,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 79.117
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.76,
+        "utilization.gpu": 56.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 79.634
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 34.84,
+        "utilization.gpu": 53.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 80.153
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 32.12,
+        "utilization.gpu": 53.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 80.684
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 64.0,
+        "power.draw": 31.08,
+        "utilization.gpu": 49.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 81.201
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 31.39,
+        "utilization.gpu": 49.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 81.72
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 31.19,
+        "utilization.gpu": 45.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 82.248
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 30.53,
+        "utilization.gpu": 45.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 82.767
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 31.3,
+        "utilization.gpu": 45.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 83.288
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 29.55,
+        "utilization.gpu": 45.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 83.817
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 29.61,
+        "utilization.gpu": 44.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 84.334
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 29.67,
+        "utilization.gpu": 44.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 84.851
+      },
+      {
+        "clocks.sm": 1785.0,
+        "clocks.mem": 6000.0,
+        "temperature.gpu": 63.0,
+        "power.draw": 29.58,
+        "utilization.gpu": 44.0,
+        "pstate": "P0",
+        "reasons": 1,
+        "t": 85.371
+      }
+    ],
+    "windows_power_plan": "Razer Cortex Power Plan"
+  },
+  "metrics": {
+    "wall_time_s": 85.05,
+    "useful_output_tokens": 8698,
+    "computed_output_tokens": 8698,
+    "wasted_fraction": 0.0,
+    "output_throughput_tok_s": 102.27,
+    "request_throughput_req_s": 0.753,
+    "latency_p50_s": 44.512,
+    "latency_p95_s": 77.668
+  }
+}
