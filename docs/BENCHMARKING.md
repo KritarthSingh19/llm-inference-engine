@@ -537,6 +537,20 @@ state are a large share of it, while a 1.5B step is dominated by GPU arithmetic.
 clocks and temperatures were not recorded. Consequence for reporting: 0.5B comparisons need several interleaved runs
 and are quoted as ranges; single 0.5B runs are not compared across sessions.
 
+**Recording the GPU's state (added 2026-12-12; no runs yet).** `benchmarks/gpu_monitor.py` now runs one
+`nvidia-smi -lms 500` process during `engine_bench`, `baseline_hf` and `online_bench` and stores, for the timed section
+only, the minimum, median and maximum of the SM and memory clocks, temperature, power draw and GPU utilisation, the
+performance states seen, the share of samples with each clock-lowering reason the driver reports (thermal, power cap,
+…), and the Windows power plan (`"gpu_monitor"` in each result, with the raw samples). Without `nvidia-smi` it records
+why and changes nothing else. To test the explanation above:
+
+```powershell
+python scripts/run_sweep.py --plan repeat      # 0.5B fp32 and 1.5B int8 alternating, 6 runs each (~16 min)
+```
+
+If the 0.5B runs vary while the GPU's clocks, temperature and clock-lowering reasons stay flat, the cause is on the
+CPU side; if they move together, it is the GPU.
+
 ```powershell
 python scripts/run_sweep.py --dry-run     # the 32 runs and the time estimate
 python scripts/run_sweep.py               # run them

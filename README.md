@@ -149,9 +149,9 @@ measurable throughput cost ([BENCHMARKING §12.2](docs/BENCHMARKING.md#122-same-
 ```
 engine/        block_allocator.py · scheduler.py · paged.py · model.py · engine.py · quant.py (INT8)
 server/        async_engine.py (engine thread) · app.py (FastAPI) · __main__.py (python -m server)
-benchmarks/    baseline_hf.py · engine_bench.py · online_bench.py (requests over time) · server_load.py (HTTP load test) · common.py
+benchmarks/    baseline_hf.py · engine_bench.py · gpu_monitor.py (clocks, temperature during runs) · online_bench.py (requests over time) · server_load.py (HTTP load test) · common.py
 scripts/       verify_against_hf.py · quant_eval.py · profile_step.py · gpu_microbench.py · summarize_results.py · make_plots.py · run_sweep.py · detok_bench.py · check_env.py · fix_hf_cache_links.py
-tests/         137 tests, no GPU or download needed
+tests/         145 tests, no GPU or download needed
 results/       benchmark JSON files — the only source of reported numbers
 plots/         charts drawn from results/ (make_plots.py) and SOURCES.md, the value-by-value source list
 docs/          the documents below

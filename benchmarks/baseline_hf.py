@@ -25,6 +25,7 @@ from typing import List
 import torch
 from transformers import AutoConfig, AutoModelForCausalLM
 
+from benchmarks.gpu_monitor import GpuMonitor
 from benchmarks.common import (environment, force_plain_greedy, git_commit, make_output_lens, make_prompts,
                                percentile, pick_device, pick_dtype, sync, write_result)
 
@@ -103,6 +104,7 @@ def main() -> None:
     out_lens = make_output_lens(args.num_requests, args.min_new, args.max_new, args.seed)
     mem = memory_check(model, cfg, dtype, device, batch, args.prompt_len + args.max_new)
 
+    monitor = GpuMonitor().__enter__()   # started before the warm-up: its start-up is not timed
     # Warm-up (CUDA context, kernels, allocator) - not timed.
     generate_batch(model, prompts[:batch], 8, pad_id, device)
     sync(device)
@@ -111,6 +113,7 @@ def main() -> None:
 
     latencies: List[float] = []
     generated_total = 0  # tokens actually computed, incl. waste
+    win_start = monitor.now()
     t_start = time.perf_counter()
     for i in range(0, args.num_requests, batch):
         chunk = prompts[i:i + batch]
@@ -121,6 +124,8 @@ def main() -> None:
         latencies += [time.perf_counter() - t_start] * len(chunk)
         generated_total += max(lens) * len(chunk)
     wall = time.perf_counter() - t_start
+    win_end = monitor.now()
+    monitor.__exit__(None, None, None)
 
     useful = sum(out_lens)
     result = {
@@ -132,6 +137,7 @@ def main() -> None:
                    "generation": gen_cfg},
         "memory": {**mem, **({"peak_allocated_gib": round(torch.cuda.max_memory_allocated(device) / 2**30, 3)}
                               if device.type == "cuda" else {})},
+        "gpu_monitor": monitor.summary(window=(win_start, win_end)),
         "metrics": {
             "wall_time_s": round(wall, 3),
             "useful_output_tokens": useful,

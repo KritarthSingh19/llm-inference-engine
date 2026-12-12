@@ -17,11 +17,11 @@ Each link is tested separately, so a failure points to one component.
 pytest -q          # inside the project's virtual environment
 ```
 
-There are **137 test runs**. All 120 pass on the Mac at `1741458` (about 4 seconds); the last run on the Windows
+There are **145 test runs**. All 120 pass on the Mac at `1741458` (about 4 seconds); the last run on the Windows
 laptop was the 108 of week 6, all passing at `3bc7b05` (about 9.5 seconds). Week 8 added 12 tests (result
 grouping, charts, sweep runner) that need no GPU, and the windowed detokenizer added 16 in `test_detokenizer.py`,
 of which one is skipped by design (the split-character test does not apply to the SentencePiece-style tokenizer,
-which never splits a character). At `45234f0`: 135 passed, 1 skipped on the Mac and on Windows. One more chart test was added after.
+which never splits a character). At `45234f0`: 135 passed, 1 skipped on the Mac and on Windows. One more chart test was added after, and 8 GPU-monitor tests (`test_gpu_monitor.py`).
 
 History: 94 at `1303c65` on both machines (that commit fixed the one Windows-only failure: the load client could
 send a request a few milliseconds early because asyncio's timer on Windows ticks only every ~15 ms — `wait_until`
@@ -49,7 +49,8 @@ values, so those parts of the code are genuinely exercised rather than multiplie
 | `test_make_plots.py` | 9 | 9 | no (1 needs matplotlib) |
 | `test_run_sweep.py` | 3 | 3 | no |
 | `test_detokenizer.py` | 5 (all on two tokenizer types; one runs 4 texts) | 16 | no (needs `tokenizers`) |
-| **Total** | **93** | **137** | |
+| `test_gpu_monitor.py` | 8 | 8 | no |
+| **Total** | **101** | **145** | |
 
 ## 2. What each file proves
 
@@ -177,6 +178,12 @@ small vocabulary so emoji and CJK characters split across tokens: streamed piece
 plain, Unicode and whitespace-heavy text and for 200 random token sequences; no piece ever contains half a character;
 a split character (an emoji absent from the training text, so never a single token) is held back until complete; special tokens add no text; and no call decodes more than 12 tokens,
 however long the output (the old version decoded the whole output every time).
+
+**`test_gpu_monitor.py`** — the GPU recorder against a fake `nvidia-smi`: lines with numbers, `[N/A]`, the performance
+state and the hexadecimal clock-reason mask parse correctly; reason bits decode to names; summaries give min/median/max,
+leave out fields that were never available instead of reporting 0, and give each reason's share of samples; only
+samples inside the timed window count; the monitor starts one looping `nvidia-smi` process and stops it exactly once;
+it falls back to the older driver's field name; and without `nvidia-smi` it records why.
 
 **`test_server_model.py`** — the real engine (tiny model) behind the server: outputs over HTTP, streamed and not,
 are identical to greedy decoding, and six concurrent requests with more requests than batch slots all stay exact.

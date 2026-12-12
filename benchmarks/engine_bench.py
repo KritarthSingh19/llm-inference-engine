@@ -18,6 +18,7 @@ from typing import Dict, List
 import torch
 from transformers import AutoConfig
 
+from benchmarks.gpu_monitor import GpuMonitor
 from benchmarks.common import (environment, git_commit, make_output_lens, make_prompts,
                                percentile, pick_device, pick_dtype, sync, write_result)
 from engine.engine import LLMEngine
@@ -62,6 +63,7 @@ def main() -> None:
     prompts = make_prompts(cfg.vocab_size, args.num_requests, args.prompt_len, args.seed)
     out_lens = make_output_lens(args.num_requests, args.min_new, args.max_new, args.seed)
 
+    monitor = GpuMonitor().__enter__()   # started before the warm-up: its start-up is not timed
     # Warm-up on a throwaway engine (CUDA context, kernels) - not timed.
     LLMEngine(model, num_blocks=64, block_size=args.block_size).generate(prompts[:4], 8)
     sync(device)
@@ -73,12 +75,15 @@ def main() -> None:
                        max_num_batched_tokens=args.max_num_batched_tokens)
     seqs = [engine.add_request(p, n) for p, n in zip(prompts, out_lens)]
     finish: Dict[int, float] = {}
+    win_start = monitor.now()
     t_start = time.perf_counter()
     while engine.has_unfinished():
         for s in engine.step():
             finish[s.seq_id] = time.perf_counter() - t_start
     sync(device)
     wall = time.perf_counter() - t_start
+    win_end = monitor.now()
+    monitor.__exit__(None, None, None)
 
     aborted = [s.seq_id for s in seqs if len(s.output_token_ids) != s.max_new_tokens]
     if aborted:
@@ -106,6 +111,7 @@ def main() -> None:
             "preemptions": engine.num_preemptions,
             "recomputed_tokens": engine.recomputed_tokens,
         },
+        "gpu_monitor": monitor.summary(window=(win_start, win_end)),
         "metrics": {
             "wall_time_s": round(wall, 3),
             "useful_output_tokens": useful,

@@ -13,6 +13,7 @@ def test_schedule_interleaves_repeats_in_rounds():
     assert order == ["engine bs8", "engine bs16", "engine bs32"] * 3
     assert len(rs.schedule(["conc"])) == 14                       # 7 concurrencies x engine and HF, 1 round
     assert len(rs.schedule(["block", "int8"], repeats=1)) == 6
+    assert [label for label, *_ in rs.schedule(["repeat"])] == ["0.5B fp32", "1.5B int8"] * 6
 
 
 def test_each_run_changes_one_setting_from_the_default():

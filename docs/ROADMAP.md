@@ -49,7 +49,8 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
    - ✅ Online benchmark run at 4 rates: engine median time-to-first-token 0.109–0.125 s vs 4.971–12.285 s (§10.1).
    - 🟨 Engine run-to-run variation: measured again in the week-8 sweep (BENCHMARKING §14.4) — large for 0.5B
      (314–417 tok/s for one configuration), under 1% for 1.5B. Cause still unmeasured; next step is to record GPU
-     clocks and temperature with each run.
+     clocks and temperature with each run — recorder added 2026-12-12 (`benchmarks/gpu_monitor.py`); next, run
+     `run_sweep.py --plan repeat` (BENCHMARKING §14.4).
    - ⬜ Repeat the online runs (currently one per rate).
 3. **Week 7 — server built 2026-12-11.** `python -m server`; 20 tests (DESIGN §11, ADR-015).
    - ✅ `pytest -q`: 94 pass on the Mac and on Windows.

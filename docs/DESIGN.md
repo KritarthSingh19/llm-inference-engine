@@ -55,7 +55,7 @@ each of them **one** new token.
 | `engine/engine.py` | `LLMEngine`: the loop joining scheduler, pool and model. |
 | `engine/quant.py` | INT8 weight-only quantization: `Int8Linear`, `Int8Embedding`, `Int8LMHead`, `quantize_model`, `weight_bytes`. |
 | `server/` | `async_engine.py` (one background thread owns the engine), `app.py` (FastAPI: `/generate`, `/health`, `/stats`), `__main__.py` (`python -m server`). |
-| `benchmarks/` | `baseline_hf.py` (HF `generate()`), `engine_bench.py` (this engine), `common.py` (shared workload, metrics, JSON output), `online.py` + `online_bench.py` (requests arriving over time), `server_load.py` (load test over HTTP). |
+| `benchmarks/` | `baseline_hf.py` (HF `generate()`), `engine_bench.py` (this engine), `common.py` (shared workload, metrics, JSON output), `online.py` + `online_bench.py` (requests arriving over time), `server_load.py` (load test over HTTP), `gpu_monitor.py` (GPU clocks, temperature and throttling during a run). |
 | `scripts/` | `verify_against_hf.py` (real-model correctness), `quant_eval.py` (memory and perplexity), `profile_step.py`, `gpu_microbench.py`, `summarize_results.py`, `make_plots.py` (charts from `results/`), `run_sweep.py` (week-8 comparison runs), `detok_bench.py` (streaming-decode cost), `check_env.py`, `fix_hf_cache_links.py`. |
 
 ## 3. Using the engine

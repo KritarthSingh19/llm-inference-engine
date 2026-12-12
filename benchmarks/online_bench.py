@@ -24,6 +24,7 @@ import torch
 from transformers import AutoConfig, AutoModelForCausalLM, StoppingCriteria, StoppingCriteriaList
 
 from benchmarks.baseline_hf import generate_batch
+from benchmarks.gpu_monitor import GpuMonitor
 from benchmarks.common import (environment, force_plain_greedy, git_commit, make_output_lens,
                                make_prompts, pick_device, pick_dtype, sync, write_result)
 from benchmarks.online import make_arrivals, run_engine_online, run_static_online, summarize
@@ -99,8 +100,10 @@ def main() -> None:
         sync(device)
 
     print(f"system={args.system} device={device} dtype={dtype} max_concurrency={args.max_concurrency}")
+    monitor = GpuMonitor().__enter__()
     for rate in rates:
         arrivals = make_arrivals(args.num_requests, rate, args.seed)
+        win_start = monitor.now()
         if args.system == "engine":
             engine = LLMEngine(model, num_blocks=num_blocks, block_size=args.block_size,
                                max_num_seqs=args.max_concurrency)
@@ -122,6 +125,7 @@ def main() -> None:
             records = run_static_online(run_batch, arrivals, out_lens, args.max_concurrency)
             stats = {"batches": len(batches), "mean_batch_size": round(sum(batches) / len(batches), 2)}
 
+        win_end = monitor.now()
         metrics = summarize(records)
         result = {
             "benchmark": f"online_{args.system}",
@@ -130,12 +134,14 @@ def main() -> None:
             "env": environment(device),
             "config": {**vars(args), "rate": rate, "dtype": str(dtype), **extra},
             "system_stats": stats,
+            "gpu_monitor": monitor.summary(window=(win_start, win_end)),
             "metrics": metrics,
             "requests": [{"arrival": round(r.arrival, 4), "first_token": round(r.first_token, 4),
                           "finish": round(r.finish, 4), "output_tokens": r.output_tokens} for r in records],
         }
         path = write_result(f"online_{args.system}_r{rate:g}", result, dev_only=result["dev_only"])
         print(f"rate={rate:g}/s  {metrics}\n  {stats}\n  wrote {path}")
+    monitor.__exit__(None, None, None)
 
 
 if __name__ == "__main__":

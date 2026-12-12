@@ -8,6 +8,8 @@ Plans (Qwen2.5-0.5B, fp32, the standard 64-request workload, unless stated):
   block  engine at 32 requests at once, KV block size 8 / 16 / 32            - 3 runs each
   conc   engine and naive HF at 1, 2, 4, 8, 16, 32, 64 requests at once      - 1 run each
   int8   engine at 32 at once: 0.5B int8, 1.5B int8, 1.5B fp16 (0.1 GiB pool) - 3 runs each
+  repeat engine at 32 at once: 0.5B fp32 and 1.5B int8, alternating            - 6 runs each
+         (run-to-run variation, with the GPU's clocks and temperature recorded in every result)
 
 Each run is a separate process (benchmarks/engine_bench.py or baseline_hf.py), so every one writes its own
 JSON to results/ exactly as when run by hand. Repeats are interleaved in rounds (A B C, A B C, ...) so slow
@@ -52,7 +54,8 @@ def plans() -> Dict[str, Tuple[int, List[Run]]]:
             engine("1.5B int8", 32, 110, "--quant", "int8", "--model", M15),
             ("1.5B fp16 kv0.1", "benchmarks.engine_bench",
              ["--max-num-seqs", "32", "--dtype", "float16", "--kv-gib", "0.1", "--model", M15], 320)]
-    return {"block": (3, block), "conc": (1, conc), "int8": (3, int8)}
+    repeat = [engine("0.5B fp32", 32, 45), engine("1.5B int8", 32, 110, "--quant", "int8", "--model", M15)]
+    return {"block": (3, block), "conc": (1, conc), "int8": (3, int8), "repeat": (6, repeat)}
 
 
 def schedule(selected: List[str], repeats: Optional[int] = None) -> List[Run]:
@@ -85,7 +88,7 @@ def gpu_mib_used(run: Callable = subprocess.run) -> Optional[int]:
 
 def main(argv: Optional[List[str]] = None, run: Callable = subprocess.run) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--plan", default="block,conc,int8", help="comma-separated: block, conc, int8")
+    ap.add_argument("--plan", default="block,conc,int8", help="comma-separated: block, conc, int8, repeat")
     ap.add_argument("--repeats", type=int, help="override the number of rounds for every plan")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--force", action="store_true", help="run even if the GPU is already in use")
