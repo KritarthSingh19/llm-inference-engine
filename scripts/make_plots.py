@@ -13,7 +13,8 @@ Three charts:
 Which runs feed a chart is decided by rules, not by hand:
   * runs are grouped exactly as scripts/summarize_results.py groups them (same configuration AND same commit);
   * for each bar, the group with the most runs wins, then the newest - so a 3-run mean beats a single run;
-  * for single-run measurements (online, server, quality), the newest matching file wins;
+  * for single-run measurements (online, server, quality), the newest matching file wins - except that the
+    in-process engine and naive-HF time-to-first-token lines come from one commit that measured both;
   * a curve (block size, concurrency) takes all its points from ONE commit - the commit that measured the most
     points, then the newest - so runs from different code never share a line.
 Every number drawn, with the files and commits behind it, is written to SOURCES.md next to the images.
@@ -160,6 +161,15 @@ def online_data(docs: List[Tuple[Path, dict]]) -> Dict[str, List[dict]]:
             continue
         d = dict(d, _key=(series, c.get("rate")))
         tagged.append((p, d))
+    # The engine and naive-HF lines are compared with each other, so both come from ONE commit: the newest
+    # commit that measured both (the 0.5B engine's speed varies between sessions, BENCHMARKING §14.4).
+    pair = ("Engine (in-process)", "Naive HF server")
+    commit_of = lambda d: str(d.get("git_commit", "?")).replace("-dirty", "")  # noqa: E731
+    both = [c for c in {commit_of(d) for _, d in tagged if d["_key"][0] == pair[0]}
+            if any(commit_of(d) == c and d["_key"][0] == pair[1] for _, d in tagged)]
+    if both:
+        newest = max(both, key=lambda c: max(stamp(p) for p, d in tagged if commit_of(d) == c))
+        tagged = [(p, d) for p, d in tagged if d["_key"][0] not in pair or commit_of(d) == newest]
     out: Dict[str, List[dict]] = {}
     for (series, _), (p, d) in sorted(_newest(tagged).items(), key=lambda kv: (kv[0][0], kv[0][1] or 0)):
         m = d["metrics"]
@@ -285,8 +295,12 @@ def draw_ttft(data, path: Path):
     all_x = [p["rate"] for pts in data.values() for p in pts]
     ax.set_xlim(min(all_x) - 0.15, max(all_x) + 1.1)
     _style(ax, "median time to first token (s, log scale)")
+    commits = {sr: sorted({p["commit"] for p in pts}) for sr, pts in data.items()}
+    pair = sorted(set(commits.get("Engine (in-process)", [])) | set(commits.get("Naive HF server", [])))
+    http = commits.get("Engine over HTTP", [])
+    where = f"engine and HF: commit {', '.join(pair)}" + (f"; over HTTP: commit {', '.join(http)}" if http else "")
     _titles(ax, "Time to first token as requests arrive faster",
-            "Qwen2.5-0.5B, fp32, GTX 1650, 64 Poisson arrivals per point · one run per point")
+            "Qwen2.5-0.5B, fp32, GTX 1650, 64 Poisson arrivals per point · one run per point\n" + where)
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)

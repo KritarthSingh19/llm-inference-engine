@@ -20,10 +20,10 @@ the files and commits it came from. Regenerate with `python scripts/make_plots.p
 | Engine (in-process) | 1.573 | 0.120 | 49d64b6 | online_engine_r2_20261211-145243.json |
 | Engine (in-process) | 2.360 | 0.124 | 49d64b6 | online_engine_r3_20261211-145319.json |
 | Engine (in-process) | 3.147 | 0.125 | 49d64b6 | online_engine_r4_20261211-145348.json |
-| Engine over HTTP | 0.787 | 0.142 | 1303c65 (server 8e26be0) | server_load_r1_20261211-163932.json |
-| Engine over HTTP | 1.573 | 0.141 | 1303c65 (server 8e26be0) | server_load_r2_20261211-164026.json |
-| Engine over HTTP | 2.360 | 0.142 | 1303c65 (server 8e26be0) | server_load_r3_20261211-164106.json |
-| Engine over HTTP | 3.147 | 0.140 | 1303c65 (server 8e26be0) | server_load_r4_20261211-164140.json |
+| Engine over HTTP | 0.787 | 0.130 | 45234f0 (server 45234f0) | server_load_r1_20261212-170919.json |
+| Engine over HTTP | 1.573 | 0.134 | 45234f0 (server 45234f0) | server_load_r2_20261212-171009.json |
+| Engine over HTTP | 2.360 | 0.142 | 45234f0 (server 45234f0) | server_load_r3_20261212-171046.json |
+| Engine over HTTP | 3.147 | 0.143 | 45234f0 (server 45234f0) | server_load_r4_20261212-171116.json |
 | Naive HF server | 0.787 | 4.971 | 49d64b6 | online_hf_r1_20261211-145535.json |
 | Naive HF server | 1.573 | 7.369 | 49d64b6 | online_hf_r2_20261211-145635.json |
 | Naive HF server | 2.360 | 12.285 | 49d64b6 | online_hf_r3_20261211-145733.json |

@@ -265,7 +265,8 @@ step at once) are the next speed lever.
 - **Streaming text.** `IncrementalDetokenizer` decodes only a short window of recent tokens per call and emits the
   difference (the TGI/vLLM scheme: one token of already-emitted context, so tokenizers that treat a sequence's first
   token specially decode it as in a full decode). Until 2026-12-12 it re-decoded the whole output for every token —
-  O(n²) work per request on the event loop. A piece ending in an incomplete character (U+FFFD) is held back until
+  O(n²) work per request on the event loop, though at most 0.075 ms per token at these output lengths
+  (BENCHMARKING §12.2). A piece ending in an incomplete character (U+FFFD) is held back until
   the next token completes it, so the streamed pieces always join up to the final text.
 - **Failures are not hidden.** If the engine thread raises, every waiting request gets an `error` event,
   `/health` returns 503 and new submissions are refused; the exception is re-raised in the thread.
@@ -317,7 +318,8 @@ model gives the same tokens as that int8 model decoding each request alone (test
 - INT8 is weight-only and converts weights to fp32 every step; there is no fused int8 kernel.
 - The server serves one model on one GPU, with no authentication or rate limiting: keep it on 127.0.0.1.
 - A non-streaming request whose client disconnects still runs to completion.
-- Where the server's remaining HTTP overhead goes is not yet measured (BENCHMARKING §12.2).
+- Measured in one session, the HTTP layer adds −5 to +16 ms to the median time to first token and no measurable
+  throughput cost (BENCHMARKING §12.2).
 - Prefill attention loops over prefill requests in Python.
 - Decode keys and values are gathered into a padded tensor in every layer and then copied into
   matmul layout (~2.7 ms per step at 32 requests).

@@ -53,10 +53,10 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
    - ⬜ Repeat the online runs (currently one per rate).
 3. **Week 7 — server built 2026-12-11.** `python -m server`; 20 tests (DESIGN §11, ADR-015).
    - ✅ `pytest -q`: 94 pass on the Mac and on Windows.
-   - ✅ Load test at rates 1–4 and with 25% of clients cancelling (BENCHMARKING §12.1). HTTP adds 15–33 ms to the
-     median time to first token and costs 6–13% throughput.
-   - 🟨 Find where the HTTP overhead goes. First suspect fixed 2026-12-12: the detokenizer re-decoded the whole
-     output for every token (O(n²) per request); it now decodes a short window. Measurement pending (BENCHMARKING §12.2).
+   - ✅ Load test at rates 1–4 and with 25% of clients cancelling (BENCHMARKING §12.1).
+   - ✅ HTTP overhead answered 2026-12-12 (BENCHMARKING §12.2): measured in one session it is −5 to +16 ms to the
+     median time to first token with no measurable throughput cost; the earlier +15–33 ms / 6–13% compared different
+     sessions. The detokenizer's O(n²) re-decode was replaced, but it cost at most 0.075 ms per token.
 4. **Speed (optional).** CUDA graphs for decode steps: CPU work per step is now about equal to GPU time.
    Smaller win: store K/V in the layout decode attention needs, removing ~2.7 ms/step of copies.
 5. ✅ **Week 6 (INT8) and week 8 (comparisons, charts, final README)** — done 2026-12-12 (BENCHMARKING §13–14).
@@ -87,4 +87,5 @@ quality honestly — including if it is slower than fp32 Qwen2.5-0.5B.
 | 2026-12-11 | Server load test: median TTFT 0.140–0.142 s over HTTP (+15–33 ms vs in-process); cancelled clients free all memory | `results/server_load_*.json` |
 | 2026-12-11 | INT8 weight-only quantization: Qwen2.5-1.5B weights 2.875 → 1.441 GiB, perplexity 15.61 → 15.70 | `results/quant_eval_*.json`, ADR-016 |
 | 2026-12-12 | Charts drawn from `results/` with a value-by-value source list | `scripts/make_plots.py`, `plots/SOURCES.md` |
+| 2026-12-12 | Same-session server vs in-process: HTTP adds −5 to +16 ms to median TTFT, no measurable throughput cost; windowed detokenizer 4.6× less decode work | `results/*_20261212-17*.json`, BENCHMARKING §12.2 |
 | 2026-12-12 | One-setting-at-a-time sweep (32 runs): block size no measurable effect; engine 0.94× HF at 1 request → 2.08× at 64; 1.5B int8 3.22× fp16 over 3 runs | `results/*_20261212-1*.json`, BENCHMARKING §14 |

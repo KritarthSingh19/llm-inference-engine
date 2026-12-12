@@ -17,11 +17,11 @@ Each link is tested separately, so a failure points to one component.
 pytest -q          # inside the project's virtual environment
 ```
 
-There are **136 test runs**. All 120 pass on the Mac at `1741458` (about 4 seconds); the last run on the Windows
+There are **137 test runs**. All 120 pass on the Mac at `1741458` (about 4 seconds); the last run on the Windows
 laptop was the 108 of week 6, all passing at `3bc7b05` (about 9.5 seconds). Week 8 added 12 tests (result
 grouping, charts, sweep runner) that need no GPU, and the windowed detokenizer added 16 in `test_detokenizer.py`,
 of which one is skipped by design (the split-character test does not apply to the SentencePiece-style tokenizer,
-which never splits a character). On the Mac: 135 passed, 1 skipped.
+which never splits a character). At `45234f0`: 135 passed, 1 skipped on the Mac and on Windows. One more chart test was added after.
 
 History: 94 at `1303c65` on both machines (that commit fixed the one Windows-only failure: the load client could
 send a request a few milliseconds early because asyncio's timer on Windows ticks only every ~15 ms — `wait_until`
@@ -46,10 +46,10 @@ values, so those parts of the code are genuinely exercised rather than multiplie
 | `test_server.py` | 14 (one runs 6 cases) | 19 | no |
 | `test_server_model.py` | 2 | 2 | yes |
 | `test_quant.py` | 9 (4 run on both models) | 13 | yes |
-| `test_make_plots.py` | 8 | 8 | no (1 needs matplotlib) |
+| `test_make_plots.py` | 9 | 9 | no (1 needs matplotlib) |
 | `test_run_sweep.py` | 3 | 3 | no |
 | `test_detokenizer.py` | 5 (all on two tokenizer types; one runs 4 texts) | 16 | no (needs `tokenizers`) |
-| **Total** | **92** | **136** | |
+| **Total** | **93** | **137** | |
 
 ## 2. What each file proves
 
@@ -130,7 +130,7 @@ is drawn only when both systems were measured; online series leave out developme
 cancellation load test, and use the newest rerun of each rate; the INT8 chart pairs each model's quality and speed
 results and leaves out a model with any piece missing rather than drawing it half-empty; and the script writes the
 charts and the source list, skipping (and saying so) any chart with no data. A newer 3-run block-size comparison
-never replaces the default-configuration bar, and the two bars of a headline pair always come from one commit. A curve (block size, concurrency) takes every point from one
+never replaces the default-configuration bar, and the two bars of a headline pair always come from one commit, as do the in-process engine and naive-HF lines of the time-to-first-token chart. A curve (block size, concurrency) takes every point from one
 commit, ignores runs with a non-default block size or pool, and leaves out any line with fewer than 3 points.
 
 **`test_run_sweep.py`** — the sweep runs exactly one changed setting per run, interleaves repeats in rounds, does

@@ -141,8 +141,8 @@ curl -N http://127.0.0.1:8000/generate -H "Content-Type: application/json" \
 ```
 Tokens arrive as server-sent events; closing the connection cancels the request and frees its memory.
 `GET /stats` shows running requests and free KV blocks. Under load on the GTX 1650 the server's median time to
-first token is 0.140–0.142 s — 15–33 ms more than the engine in-process
-([BENCHMARKING §12.1](docs/BENCHMARKING.md#121-results)).
+first token is 0.130–0.143 s — between 5 ms less and 16 ms more than the engine in-process in the same session, with no
+measurable throughput cost ([BENCHMARKING §12.2](docs/BENCHMARKING.md#122-same-session-comparison--the-overhead-is-small)).
 
 ## Repository layout
 
@@ -151,7 +151,7 @@ engine/        block_allocator.py · scheduler.py · paged.py · model.py · eng
 server/        async_engine.py (engine thread) · app.py (FastAPI) · __main__.py (python -m server)
 benchmarks/    baseline_hf.py · engine_bench.py · online_bench.py (requests over time) · server_load.py (HTTP load test) · common.py
 scripts/       verify_against_hf.py · quant_eval.py · profile_step.py · gpu_microbench.py · summarize_results.py · make_plots.py · run_sweep.py · detok_bench.py · check_env.py · fix_hf_cache_links.py
-tests/         136 tests, no GPU or download needed
+tests/         137 tests, no GPU or download needed
 results/       benchmark JSON files — the only source of reported numbers
 plots/         charts drawn from results/ (make_plots.py) and SOURCES.md, the value-by-value source list
 docs/          the documents below
@@ -175,6 +175,6 @@ requests arriving over time, profiling-driven optimisation, streaming HTTP serve
 weight-only quantization with a perplexity check, one-setting-at-a-time comparisons, and charts drawn from the
 result files.
 
-Possible next steps: cut the server's 15–33 ms HTTP overhead; CUDA graphs for the small-batch decode step; a fused
+Possible next steps: CUDA graphs for the small-batch decode step; a fused
 int8 matmul kernel so INT8 stops costing speed; record GPU clocks and temperature with each run to explain the
 0.5B variation.

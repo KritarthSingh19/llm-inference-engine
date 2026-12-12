@@ -249,9 +249,11 @@ mark it aborted (fixed in the scheduler), and `/health` briefly reported "ok" af
 error reached clients before the thread had exited (now it also checks for a recorded failure). A non-streaming
 request whose client disconnects still runs to completion.
 
-**Measured cost.** Under load on the GTX 1650, the server's median time to first token was 0.140–0.142 s, 15–33 ms
-more than the same engine in-process, with 6.4–13.0% lower throughput (BENCHMARKING §12.1). The in-process design
-keeps that overhead small; where it goes exactly has not been measured yet.
+**Measured cost.** A first comparison against in-process runs from an earlier session suggested +15–33 ms to the
+median time to first token and 6.4–13.0% lower throughput (BENCHMARKING §12.1). Re-measured in one session
+(§12.2): **−5 to +16 ms** to the median time to first token and **no measurable throughput cost** (within 0.6% at
+rates 2–4). Most of the first figure was session-to-session variation. The suspected cause — the detokenizer
+re-decoding the whole output per token — cost at most 0.075 ms per token and was replaced by a windowed decode.
 
 ## ADR-016 — INT8: weight-only, one scale per output row, compute in fp32
 **Context.** Qwen2.5-1.5B does not fit in fp32 on the 4 GB GPU and only barely in fp16, which is the slow path on

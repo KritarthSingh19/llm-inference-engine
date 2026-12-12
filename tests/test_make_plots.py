@@ -174,3 +174,19 @@ def test_headline_pair_comes_from_one_commit(tmp_path):
     data = mp.offline_data(load(write(tmp_path, files), "", None, None))
     assert data[32]["Engine"]["commits"] == data[32]["HF static"]["commits"] == ["old"]
     assert data[32]["Engine"]["mean"] == 390.0
+
+
+def test_engine_and_hf_ttft_lines_come_from_one_commit(tmp_path):
+    def at(doc, commit):
+        doc["git_commit"] = commit
+        return doc
+    paths = write(tmp_path, {
+        "online_engine_r1_20261101-100000.json": at(online("online_engine", 1.0, 0.11), "both"),
+        "online_hf_r1_20261101-110000.json": at(online("online_hf", 1.0, 5.0), "both"),
+        "online_engine_r1_20261201-100000.json": at(online("online_engine", 1.0, 0.12), "engine-only"),  # newer
+        "server_load_r1_20261201-110000.json": at(online("server_load", 1.0, 0.13, cancel_fraction=0.0), "engine-only"),
+    })
+    data = mp.online_data(docs(paths))
+    assert data["Engine (in-process)"][0]["commit"] == data["Naive HF server"][0]["commit"] == "both"
+    assert data["Engine (in-process)"][0]["ttft_p50_s"] == 0.11
+    assert data["Engine over HTTP"][0]["commit"] == "engine-only"                # its own newest run

@@ -343,12 +343,13 @@ times as §10.1, so each row compares directly with the in-process engine at tha
 Files (`results/`): `server_load_r1_20261211-163932.json`, `server_load_r2_20261211-164026.json`,
 `server_load_r3_20261211-164106.json`, `server_load_r4_20261211-164140.json`; in-process figures from §10.1.
 
-**What the HTTP layer costs.**
+**What the HTTP layer appeared to cost** (in-process runs from an earlier session — see §12.2, which corrects this):
 - Median time to first token: **+15 to +33 ms**.
 - Median time per output token: **+2.5 to +21.7 ms**.
 - Throughput: **6.4% to 13.0% lower**, growing with load.
 
-The cause has not been measured. Hypotheses: the event loop and the engine thread share one Python process, so
+§12.2 re-measured this in one session and found most of it was session-to-session variation. The original
+hypotheses, kept for the record: the event loop and the engine thread share one Python process, so
 per-token work in the event loop (JSON encoding; the detokenizer re-decoding the whole output so far for every token)
 competes with the engine for the interpreter lock and CPU; and the load client ran on the same CPU.
 
@@ -360,27 +361,55 @@ latency is 42–58% lower. This comparison handicaps the engine: the HF figures 
 others completed; afterwards the server had all 1,365 KV blocks free (`memory_returned: true`). The completed requests'
 median time to first token was 0.145 s (`server_load_r2_20261211-164237.json`).
 
-### 12.2 Where the overhead goes — first suspect fixed, not yet re-measured
+### 12.2 Same-session comparison — the overhead is small
 
-**Status: code changed and unit-tested on 2026-12-12; GPU and CPU measurements pending. No numbers yet.**
+Re-measured on 2026-12-12 at commit `45234f0`, after changing the server's detokenizer (below), with the in-process
+online benchmark and the server load test run **in the same session**, minutes apart, on the idle laptop. One run per
+rate each.
 
-The server's detokenizer re-decoded each request's whole output for every streamed token: a 256-token answer
-meant 1 + 2 + … + 256 = 32,896 token decodes instead of 256, on the event loop, competing with the engine thread
-for the interpreter lock. It now decodes a short window per token (DESIGN §11); `tests/test_detokenizer.py` checks
-on byte-level BPE and SentencePiece-style tokenizers that the streamed text is identical to a full decode.
+| Nominal / offered rate (req/s) | Median TTFT (s): server / in-process | Median time per token (ms): server / in-process | Output tok/s: server / in-process | p95 end-to-end (s): server / in-process |
+|---|---|---|---|---|
+| 1 / 0.787 | 0.130 / 0.122 | 42.53 / 59.22 | 99.25 / 93.31 | 12.057 / 15.680 |
+| 2 / 1.573 | 0.134 / 0.139 | 54.24 / 58.12 | 178.12 / 177.48 | 12.684 / 14.452 |
+| 3 / 2.36 | 0.142 / 0.126 | 54.19 / 51.95 | 242.73 / 243.79 | 13.150 / 12.842 |
+| 4 / 3.147 | 0.143 / 0.129 | 51.88 / 54.34 | 298.69 / 298.00 | 12.476 / 13.018 |
 
-Two measurements will show how much of the overhead this was:
+Files (`results/`): `online_engine_r1_20261212-170355.json`, `online_engine_r2_20261212-170444.json`,
+`online_engine_r3_20261212-170520.json`, `online_engine_r4_20261212-170549.json`; `server_load_r1_20261212-170919.json`,
+`server_load_r2_20261212-171009.json`, `server_load_r3_20261212-171046.json`, `server_load_r4_20261212-171116.json`
+(every server run: 64 completed, all KV blocks returned).
+
+- **Throughput: no measurable cost.** At rates 2–4 the server is within 0.6% of in-process; at rate 1 it is 6% *faster*.
+- **Time to first token: −5 to +16 ms** (+8, −5, +16, +14 ms at rates 1–4) — smaller than the +15 to +33 ms of §12.1.
+- **Time per token: no consistent cost** — the server is faster at rates 1, 2 and 4, slower at 3.
+- **Most of §12.1's "overhead" was session-to-session variation.** Today's in-process engine was itself slower than
+  yesterday's (time per token 51.95–59.22 ms vs 40.50–56.51 ms), and §12.1 compared a server run against in-process
+  runs from about 1.5 hours earlier. The same lesson as §14.4: compare only within one session.
+- The in-process rate-1 run, the first GPU run of the session, was the slowest point (59.22 ms per token, the only
+  TTFT outlier at 1.61 s max). The first run after a pause may be slower; with one run per point this is a hypothesis.
+
+**The detokenizer change.** The server's detokenizer re-decoded each request's whole output for every streamed
+token — a 256-token answer meant 1 + 2 + … + 256 = 32,896 token decodes instead of 256. It now decodes a short window
+(DESIGN §11); `tests/test_detokenizer.py` checks that the streamed text is identical to a full decode.
+`scripts/detok_bench.py` timed both on the benchmark's 64 outputs (8,698 tokens) with the Qwen2.5 tokenizer on the
+laptop's CPU (`detok_bench_20261212-170144.json`, median of 3, identical text):
+
+| | Whole workload | Per token, mean | Last token of the 256-token output |
+|---|---|---|---|
+| Re-decode everything (old) | 0.252 s | 0.029 ms | 0.075 ms |
+| Windowed (new) | 0.055 s | 0.006 ms | 0.006 ms |
+
+4.6× less decoding, and the per-token cost no longer grows with the output length — **but the old cost was at most
+0.075 ms per token, so it was never a meaningful part of a 15–33 ms gap.** That hypothesis from §12.1 was wrong.
+Because the detokenizer and the session both changed between §12.1 and §12.2, this comparison cannot split the
+difference between them; the microbenchmark shows the detokenizer's share is at most a fraction of a millisecond.
 
 ```powershell
-python scripts/detok_bench.py          # decode time for the 64 benchmark outputs: old vs windowed (CPU only)
-# terminal 1: python -m server --dtype float32       terminal 2:
+python scripts/detok_bench.py
+python -m benchmarks.online_bench --system engine --rates 1,2,3,4 --dtype float32
+# terminal 2: python -m server --dtype float32        then in terminal 1:
 python -m benchmarks.server_load --rates 1,2,3,4
 ```
-
-Compare the new server load results with §12.1 and with the in-process engine (§10.1) at the same rates. The
-in-process runs are from an earlier session, and the 0.5B engine varies between sessions (§14.4), so the in-process
-online benchmark should be re-run in the same session for a fair comparison:
-`python -m benchmarks.online_bench --system engine --rates 1,2,3,4 --dtype float32`.
 
 ## 13. INT8 weights — memory, quality and speed (week 6)
 
