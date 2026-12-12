@@ -129,3 +129,48 @@ def test_main_writes_charts_and_sources_and_skips_missing_data(tmp_path, capsys)
     sources = (out / "SOURCES.md").read_text(encoding="utf-8")
     assert "engine_20261101-100000.json" in sources and "391.0" in sources
     assert "skipped ttft_vs_rate.png" in capsys.readouterr().out
+
+
+def test_curves_take_every_point_from_one_commit(tmp_path):
+    files = {}
+    for i, c in enumerate((8, 32)):                       # old commit: 3 runs at two concurrencies
+        for r in range(3):
+            files[f"engine_20261101-1{i}{r}000.json"] = offline("engine", 100.0 + c, commit="old", conc=c)
+    for i, c in enumerate((1, 2, 4, 8, 16, 32, 64)):      # sweep commit: one run at seven
+        files[f"engine_20261201-1{i}0000.json"] = offline("engine", 10.0 * c, commit="sweep", conc=c)
+        files[f"baseline_hf_static_20261201-1{i}0000.json"] = offline("baseline_hf", 5.0 * c, commit="sweep", conc=c)
+    files["engine_20261201-200000.json"] = offline("engine", 1.0, commit="sweep", conc=4, bs=8)   # not default block
+    groups = load(write(tmp_path, files), "", None, None)
+    cur = mp.curve_data(groups, systems=("Engine", "HF static"), vary="conc")
+    assert cur["commit"] == "sweep"
+    assert list(cur["series"]["Engine"]) == [1, 2, 4, 8, 16, 32, 64]
+    assert cur["series"]["Engine"][4]["mean"] == 40.0 and cur["series"]["Engine"][32]["n"] == 1
+    assert cur["series"]["HF static"][64]["mean"] == 320.0
+
+
+def test_block_curve_needs_three_sizes_at_32_with_the_default_pool(tmp_path):
+    files = {f"engine_20261201-1{i}{r}000.json": offline("engine", 300.0 + bs + r, commit="s", bs=bs)
+             for i, bs in enumerate((8, 16)) for r in range(3)}
+    files["engine_20261201-150000.json"] = offline("engine", 9.0, commit="s", bs=32, conc=8)     # wrong concurrency
+    files["engine_20261201-160000.json"] = offline("engine", 9.0, commit="s", bs=32, kv=0.1)     # wrong pool
+    groups = load(write(tmp_path, files), "", None, None)
+    assert mp.curve_data(groups, systems=("Engine",), vary="block", conc=32) == {}              # only 2 sizes
+    write(tmp_path, {"engine_20261201-170000.json": offline("engine", 333.0, commit="s", bs=32)})
+    cur = mp.curve_data(load(sorted(tmp_path.glob("*.json")), "", None, None), systems=("Engine",),
+                        vary="block", conc=32)
+    assert list(cur["series"]["Engine"]) == [8, 16, 32]
+    assert cur["series"]["Engine"][16]["mean"] == 317.0 and cur["series"]["Engine"][16]["n"] == 3
+
+
+def test_headline_pair_comes_from_one_commit(tmp_path):
+    files = {}
+    for r in range(3):                                   # old commit: 3 + 3 runs
+        files[f"engine_20261101-10{r}000.json"] = offline("engine", 390.0, commit="old")
+        files[f"baseline_hf_static_20261101-10{r}000.json"] = offline("baseline_hf", 235.0, commit="old")
+    for r in range(4):                                   # new commit: 4 engine runs but only 1 HF run
+        files[f"engine_20261201-10{r}000.json"] = offline("engine", 340.0, commit="new")
+    files["baseline_hf_static_20261201-100000.json"] = offline("baseline_hf", 238.0, commit="new")
+    files["engine_20261202-100000.json"] = offline("engine", 50.0, commit="newest")   # no HF partner
+    data = mp.offline_data(load(write(tmp_path, files), "", None, None))
+    assert data[32]["Engine"]["commits"] == data[32]["HF static"]["commits"] == ["old"]
+    assert data[32]["Engine"]["mean"] == 390.0

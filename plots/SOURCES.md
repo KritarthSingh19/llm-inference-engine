@@ -38,5 +38,4 @@ the files and commits it came from. Regenerate with `python scripts/make_plots.p
 | 1.5B | fp16 | 2.875 | 15.61 | 30.2 (1, 30.2–30.2) | 0.1 | quant_eval_qwen25-15b-instruct_none_20261211-202523.json | engine_20261211-221950.json |
 | 1.5B | int8 | 1.441 | 15.70 | 97.3 (1, 97.3–97.3) | 0.5 | quant_eval_qwen25-15b-instruct_int8_20261211-214504.json | engine_20261211-221424.json |
 
-The 1.5B fp16 throughput run used a 0.1 GiB KV pool (all that fitted) and was preempted 50 times;
-the int8 runs used 0.5 GiB. See docs/BENCHMARKING.md §13.
+- 1.5B fp16: KV pool 0.1 GiB; preemptions per run: 50.

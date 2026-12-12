@@ -7,11 +7,15 @@ Three charts:
   engine_vs_hf.png  offline throughput, engine vs naive HF, at 8 and 32 requests at once (fp32, Qwen2.5-0.5B)
   ttft_vs_rate.png  median time to first token as the request rate rises: engine, engine over HTTP, naive HF
   int8.png          INT8 weights vs unquantized: weight memory, perplexity, throughput (0.5B and 1.5B)
+  block_size.png    engine throughput at KV block size 8 / 16 / 32            (week-8 sweep, drawn once it exists)
+  concurrency.png   throughput vs requests at once, engine and naive HF       (week-8 sweep, drawn once it exists)
 
 Which runs feed a chart is decided by rules, not by hand:
   * runs are grouped exactly as scripts/summarize_results.py groups them (same configuration AND same commit);
   * for each bar, the group with the most runs wins, then the newest - so a 3-run mean beats a single run;
-  * for single-run measurements (online, server, quality), the newest matching file wins.
+  * for single-run measurements (online, server, quality), the newest matching file wins;
+  * a curve (block size, concurrency) takes all its points from ONE commit - the commit that measured the most
+    points, then the newest - so runs from different code never share a line.
 Every number drawn, with the files and commits behind it, is written to SOURCES.md next to the images.
 A chart whose data is missing is skipped with a message, never drawn with made-up values.
 """
@@ -60,22 +64,73 @@ def pick_group(groups: Dict[Tuple, List[dict]], *, system: str, conc: int, dtype
 def summary(runs: List[dict], metric: str) -> dict:
     vals = [r["metrics"][metric] for r in runs]
     return {"mean": statistics.fmean(vals), "min": min(vals), "max": max(vals), "n": len(vals),
+            "preemptions": [r.get("engine_stats", {}).get("preemptions") for r in runs],
+            "values": [r["metrics"][metric] for r in sorted(runs, key=lambda r: r["_file"])],
             "files": sorted(r["_file"] for r in runs),
             "commits": sorted({str(r.get("git_commit", "?")).replace("-dirty", "") for r in runs})}
 
 
 def offline_data(groups) -> Dict[int, Dict[str, dict]]:
-    """{concurrency: {"HF static": summary, "Engine": summary}} for fp32 Qwen2.5-0.5B, when both exist."""
+    """{concurrency: {"HF static": summary, "Engine": summary}} for fp32 Qwen2.5-0.5B, when both exist.
+
+    Both bars of a pair come from ONE commit, so a ratio never compares different code. Among commits that
+    measured both systems at the default engine settings, the one whose smaller group has the most runs wins,
+    then the most runs in total, then the newest.
+    """
     out = {}
     for conc in (8, 32):
-        row = {}
-        for system in ("HF static", "Engine"):
-            g = pick_group(groups, system=system, conc=conc, dtype="float32", model=MAIN_MODEL)
-            if g:
-                row[system] = summary(g[1], "output_throughput_tok_s")
-        if len(row) == 2:
-            out[conc] = row
+        by_commit: Dict[str, Dict[str, List[dict]]] = {}
+        for k, runs in groups.items():
+            if (k[0] == "offline" and k[2] == conc and k[3] == "float32" and k[7] == MAIN_MODEL
+                    and k[8] == "none" and k[1] in ("HF static", "Engine")
+                    and (k[9] is None or (k[9][0] == DEFAULT_BLOCK and k[9][1] == 0.5))):
+                by_commit.setdefault(k[6], {})[k[1]] = runs
+        pairs = {c: row for c, row in by_commit.items() if len(row) == 2}
+        if not pairs:
+            continue
+        best = max(pairs.values(), key=lambda row: (min(len(v) for v in row.values()),
+                                                    sum(len(v) for v in row.values()),
+                                                    max(r["_file"] for v in row.values() for r in v)))
+        out[conc] = {system: summary(best[system], "output_throughput_tok_s") for system in ("HF static", "Engine")}
     return out
+
+
+def curve_data(groups, *, systems: Tuple[str, ...], vary: str, dtype: str = "float32",
+               model: str = MAIN_MODEL, conc: Optional[int] = None) -> Dict:
+    """Points of one curve family, all from a single commit.
+
+    vary="block": engine at `conc` requests at once, x = KV block size.
+    vary="conc":  each system at the default block size (HF has none), x = requests at once.
+    Returns {"commit": c, "series": {system: {x: summary}}}; a system with fewer than 3 points is left out,
+    and {} is returned when no system has 3.
+    """
+    by_commit: Dict[str, Dict[str, Dict[int, List[dict]]]] = {}
+    for k, runs in groups.items():
+        if k[0] != "offline" or k[1] not in systems or k[3] != dtype or k[7] != model or k[8] != "none":
+            continue
+        knobs = k[9]
+        if vary == "block":
+            if k[2] != conc or not knobs or knobs[1] != 0.5:
+                continue
+            x = knobs[0]
+        else:
+            if knobs and (knobs[0] != DEFAULT_BLOCK or knobs[1] != 0.5):
+                continue
+            x = k[2]
+        by_commit.setdefault(k[6], {}).setdefault(k[1], {})[x] = runs
+    if not by_commit:
+        return {}
+    def score(item):
+        commit, series = item
+        return (sum(len(pts) for pts in series.values()),
+                max(r["_file"] for pts in series.values() for runs in pts.values() for r in runs))
+    commit, series = max(by_commit.items(), key=score)
+    series = {sys_: pts for sys_, pts in series.items() if len(pts) >= 3}   # a line needs 3+ points
+    if not series:
+        return {}
+    return {"commit": commit, "series": {sys_: {x: summary(runs, "output_throughput_tok_s")
+                                                for x, runs in sorted(pts.items())}
+                                         for sys_, pts in series.items()}}
 
 
 def _newest(files: List[Tuple[Path, dict]]) -> Dict:
@@ -270,8 +325,68 @@ def draw_int8(data, path: Path):
     plt.close(fig)
 
 
+def draw_block(data, path: Path):
+    import matplotlib.pyplot as plt
+    pts = data["series"]["Engine"]
+    xs = list(pts)
+    fig, ax = plt.subplots(figsize=(6.4, 4.2), dpi=150)
+    top = max(s["max"] for s in pts.values())
+    for i, x in enumerate(xs):
+        s = pts[x]
+        _bar(ax, i, s["mean"], 0.55, BLUE)
+        vals = s["values"]                                     # every run, so an outlier stays visible
+        offs = [(j - (len(vals) - 1) / 2) * 0.08 for j in range(len(vals))]
+        ax.scatter([i + o for o in offs], vals, s=30, color=INK, edgecolor="white", linewidth=1.5, zorder=4)
+        ax.text(i, s["max"] + top * 0.03, f"mean {s['mean']:.0f}", ha="center", va="bottom", color=INK, fontsize=9)
+    ax.set_xticks(range(len(xs)), [f"{x} tokens" for x in xs])
+    ax.set_xlabel("KV cache block size", color=INK2)
+    ax.set_ylim(0, top * 1.15)
+    _style(ax, "output tokens / s")
+    n = sorted({s["n"] for s in pts.values()})
+    _titles(ax, "Engine throughput by KV block size",
+            f"Qwen2.5-0.5B, fp32, 32 at once, 0.5 GiB pool · bar = mean of {'/'.join(map(str, n))} runs, "
+            f"dots = each run · commit {data['commit']}")
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def draw_concurrency(data, path: Path):
+    import matplotlib.pyplot as plt
+    colors = {"Engine": BLUE, "HF static": ORANGE}
+    names = {"Engine": "Engine (continuous batching)", "HF static": "Naive HF (static batches)"}
+    fig, ax = plt.subplots(figsize=(7.2, 4.4), dpi=150)
+    for system, pts in data["series"].items():
+        xs, ys = list(pts), [s["mean"] for s in pts.values()]
+        ax.plot(xs, ys, color=colors.get(system, AQUA), linewidth=2, marker="o", markersize=7,
+                markeredgecolor="white", markeredgewidth=2, zorder=3)
+        ax.text(xs[-1] * 1.12, ys[-1], names.get(system, system), color=INK, fontsize=9, va="center")
+    all_x = sorted({x for pts in data["series"].values() for x in pts})
+    ax.set_xscale("log", base=2)
+    ax.set_xticks(all_x, [str(x) for x in all_x])
+    ax.set_xlim(all_x[0] / 1.3, all_x[-1] * 4)
+    ax.set_xlabel("requests at once (engine: max running; HF: batch size)", color=INK2)
+    ax.set_ylim(bottom=0)
+    _style(ax, "output tokens / s")
+    _titles(ax, "Throughput as more requests run at once",
+            f"Qwen2.5-0.5B, fp32, GTX 1650, 64 requests · one run per point · commit {data['commit']}")
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+
+
 # ----------------------------------------------------------------------------- sources
-def sources_md(off, onl, i8) -> str:
+def curve_sources(title: str, xname: str, data: Dict) -> List[str]:
+    L = [f"## {title} — output tok/s, commit {data['commit']}", "",
+         f"| System | {xname} | Mean | Min–max | Runs | Files |", "|---|---|---|---|---|---|"]
+    for system, pts in data["series"].items():
+        for x, s in pts.items():
+            L.append(f"| {system} | {x} | {s['mean']:.1f} | {s['min']:.1f}–{s['max']:.1f} | {s['n']} | "
+                     f"{', '.join(s['files'])} |")
+    return L + [""]
+
+
+def sources_md(off, onl, i8, blk=None, cnc=None) -> str:
     L = ["# Plot sources", "",
          "Generated by `scripts/make_plots.py` from `results/`. Every value in the charts is listed here with",
          "the files and commits it came from. Regenerate with `python scripts/make_plots.py`.", ""]
@@ -301,8 +416,19 @@ def sources_md(off, onl, i8) -> str:
                 name = d["ref_dtype"].replace("float", "fp") if k == "ref" else "int8"
                 L.append(f"| {m} | {name} | {e['weights_gib']:.3f} | {e['perplexity']:.2f} | {t['mean']:.1f} ({t['n']}, "
                          f"{t['min']:.1f}–{t['max']:.1f}) | {e['kv_pool_gib']} | {e['quality_file']} | {', '.join(t['files'])} |")
-        L += ["", "The 1.5B fp16 throughput run used a 0.1 GiB KV pool (all that fitted) and was preempted 50 times;",
-              "the int8 runs used 0.5 GiB. See docs/BENCHMARKING.md §13.", ""]
+        L.append("")
+        for m, d in sorted(i8.items()):
+            for k in ("ref", "int8"):
+                pre = [p for p in d[k]["throughput"]["preemptions"] if p is not None]
+                if pre and max(pre) > 0:
+                    name = d["ref_dtype"].replace("float", "fp") if k == "ref" else "int8"
+                    L.append(f"- {m} {name}: KV pool {d[k]['kv_pool_gib']} GiB; preemptions per run: "
+                             f"{', '.join(map(str, pre))}.")
+        L.append("")
+    if blk:
+        L += curve_sources("block_size.png", "Block size", blk)
+    if cnc:
+        L += curve_sources("concurrency.png", "Requests at once", cnc)
     return "\n".join(L)
 
 
@@ -320,17 +446,20 @@ def main(argv=None) -> int:
     docs = [(p, json.loads(p.read_text())) for p in paths]
     off, onl = offline_data(groups), online_data(docs)
     i8 = int8_data(groups, quality_data(docs))
+    blk = curve_data(groups, systems=("Engine",), vary="block", conc=32)
+    cnc = curve_data(groups, systems=("Engine", "HF static"), vary="conc")
 
     args.out.mkdir(parents=True, exist_ok=True)
     drawn = []
     for name, data, draw in (("engine_vs_hf.png", off, draw_engine_vs_hf), ("ttft_vs_rate.png", onl, draw_ttft),
-                             ("int8.png", i8, draw_int8)):
+                             ("int8.png", i8, draw_int8), ("block_size.png", blk, draw_block),
+                             ("concurrency.png", cnc, draw_concurrency)):
         if data:
             draw(data, args.out / name)
             drawn.append(name)
         else:
             print(f"skipped {name}: no matching results")
-    (args.out / "SOURCES.md").write_text(sources_md(off, onl, i8), encoding="utf-8")
+    (args.out / "SOURCES.md").write_text(sources_md(off, onl, i8, blk, cnc), encoding="utf-8")
     print(f"wrote {', '.join(drawn) or 'no charts'} and SOURCES.md to {args.out}")
     return 0
 

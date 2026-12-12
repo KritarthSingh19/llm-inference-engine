@@ -290,7 +290,9 @@ python scripts/summarize_results.py --since 20261212 --files   # only newer runs
 
 `scripts/make_plots.py` draws the README charts from the same files, with the same grouping: for each bar it takes
 the group with the most runs (then the newest), and it writes `plots/SOURCES.md`, listing every plotted value with
-its files and commit. A chart whose data is missing is skipped, never filled in.
+its files and commit. A chart whose data is missing is skipped, never filled in. The two week-8 curves
+(`block_size.png`, `concurrency.png`) take every point from a single commit — the one that measured the most
+points — so runs of different code never share a line; they appear once the §14 sweep has run.
 
 ```powershell
 python scripts/make_plots.py      # plots/engine_vs_hf.png, ttft_vs_rate.png, int8.png, SOURCES.md
