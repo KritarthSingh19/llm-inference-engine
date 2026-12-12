@@ -66,9 +66,10 @@ run-to-run noise.
 ### Limitations
 
 - Few runs: offline comparisons are means of 3–4 runs, online numbers and the concurrency sweep single runs.
-- Run-to-run variation is large for the 0.5B model and small for the 1.5B (under 1%). The same 0.5B configuration
-  (32 at once, block 16) gave 391.3 tok/s (3 runs, 2026-12-11) and 345.4 tok/s (4 runs, 314–417, 2026-12-12), which
-  is why the headline and INT8 tables differ. Comparisons are only made between runs of one session and one commit
+- On a quiet machine both models vary by under 1% between runs (0.5B: 418.99–420.59 tok/s over 6 runs). Other
+  programs on the laptop — even an idle server process — slow the 0.5B engine by 5–25% while leaving the 1.5B almost
+  untouched, so some 0.5B results above (block size, 0.5B int8, the concurrency curve, and the INT8 table's 345.4)
+  came from noisier sessions and are being re-run
   ([BENCHMARKING §14.4](docs/BENCHMARKING.md#144-run-to-run-variation-05b)).
 - With one request at a time the engine is 6% slower than HF: batching is where its advantage comes from.
 - Prompts are random tokens: valid for speed, silent on answer quality.

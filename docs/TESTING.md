@@ -17,7 +17,7 @@ Each link is tested separately, so a failure points to one component.
 pytest -q          # inside the project's virtual environment
 ```
 
-There are **145 test runs**. All 120 pass on the Mac at `1741458` (about 4 seconds); the last run on the Windows
+There are **148 test runs**. All 120 pass on the Mac at `1741458` (about 4 seconds); the last run on the Windows
 laptop was the 108 of week 6, all passing at `3bc7b05` (about 9.5 seconds). Week 8 added 12 tests (result
 grouping, charts, sweep runner) that need no GPU, and the windowed detokenizer added 16 in `test_detokenizer.py`,
 of which one is skipped by design (the split-character test does not apply to the SentencePiece-style tokenizer,
@@ -47,10 +47,10 @@ values, so those parts of the code are genuinely exercised rather than multiplie
 | `test_server_model.py` | 2 | 2 | yes |
 | `test_quant.py` | 9 (4 run on both models) | 13 | yes |
 | `test_make_plots.py` | 9 | 9 | no (1 needs matplotlib) |
-| `test_run_sweep.py` | 3 | 3 | no |
+| `test_run_sweep.py` | 6 | 6 | no |
 | `test_detokenizer.py` | 5 (all on two tokenizer types; one runs 4 texts) | 16 | no (needs `tokenizers`) |
 | `test_gpu_monitor.py` | 8 | 8 | no |
-| **Total** | **101** | **145** | |
+| **Total** | **104** | **148** | |
 
 ## 2. What each file proves
 
@@ -136,7 +136,9 @@ commit, ignores runs with a non-default block size or pool, and leaves out any l
 
 **`test_run_sweep.py`** — the sweep runs exactly one changed setting per run, interleaves repeats in rounds, does
 nothing on `--dry-run`, refuses to start when tracked files are modified or the GPU is already in use, and keeps
-going after a failed run while reporting it and exiting with an error code.
+going after a failed run while reporting it and exiting with an error code. It also refuses to start while another
+Python process is running and stops before the next run if one appears; the process list is parsed correctly from
+Windows `tasklist` and from `ps`.
 
 ### INT8 weights
 **`test_quant.py`** — quantization is lossy, so these tests check bounds rather than equality, except where

@@ -47,7 +47,10 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
    - ✅ `scripts/summarize_results.py`: groups repeated runs by configuration and commit, shows mean and range.
    - ✅ Four fp32 headline runs repeated 3 times at one commit: 1.54× at 8, 1.66× at 32 (BENCHMARKING §6.1).
    - ✅ Online benchmark run at 4 rates: engine median time-to-first-token 0.109–0.125 s vs 4.971–12.285 s (§10.1).
-   - 🟨 Engine run-to-run variation: measured again in the week-8 sweep (BENCHMARKING §14.4) — large for 0.5B
+   - ✅ Engine run-to-run variation answered 2026-12-12 (BENCHMARKING §14.4): on a quiet machine the 0.5B varies 0.4%
+     over 6 runs; earlier swings came from other programs running. Next: clean re-run of the 0.5B comparisons
+     (`run_sweep.py --plan headline,block,int8small,conc`).
+   - (superseded) Engine run-to-run variation: measured again in the week-8 sweep (BENCHMARKING §14.4) — large for 0.5B
      (314–417 tok/s for one configuration), under 1% for 1.5B. Cause still unmeasured; next step is to record GPU
      clocks and temperature with each run — recorder added 2026-12-12 (`benchmarks/gpu_monitor.py`); next, run
      `run_sweep.py --plan repeat` (BENCHMARKING §14.4).

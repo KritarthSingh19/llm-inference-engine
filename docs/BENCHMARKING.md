@@ -379,14 +379,17 @@ Files (`results/`): `online_engine_r1_20261212-170355.json`, `online_engine_r2_2
 `server_load_r2_20261212-171009.json`, `server_load_r3_20261212-171046.json`, `server_load_r4_20261212-171116.json`
 (every server run: 64 completed, all KV blocks returned).
 
-- **Throughput: no measurable cost.** At rates 2–4 the server is within 0.6% of in-process; at rate 1 it is 6% *faster*.
+- **Throughput: no measurable cost.** At rates 2–4 the server is within 0.6% of in-process (rate 1 is excluded; see below).
 - **Time to first token: −5 to +16 ms** (+8, −5, +16, +14 ms at rates 1–4) — smaller than the +15 to +33 ms of §12.1.
 - **Time per token: no consistent cost** — the server is faster at rates 1, 2 and 4, slower at 3.
 - **Most of §12.1's "overhead" was session-to-session variation.** Today's in-process engine was itself slower than
   yesterday's (time per token 51.95–59.22 ms vs 40.50–56.51 ms), and §12.1 compared a server run against in-process
   runs from about 1.5 hours earlier. The same lesson as §14.4: compare only within one session.
-- The in-process rate-1 run, the first GPU run of the session, was the slowest point (59.22 ms per token, the only
-  TTFT outlier at 1.61 s max). The first run after a pause may be slower; with one run per point this is a hypothesis.
+- **Rate 1 is not a fair comparison point.** The in-process rate-1 run (about 17:02:20–17:03:55) overlapped with the
+  server being started and loading the model in another window (its processes started at 17:03:22). That explains it
+  being the slowest point (59.22 ms per token, the only TTFT outlier at 1.61 s max). Rates 2–4 ran with the server
+  idle but loaded, which §14.4 shows can cost the 0.5B engine about 5%; the server-vs-in-process gap at those rates is
+  therefore, if anything, understated in the server's favour by that much.
 
 **The detokenizer change.** The server's detokenizer re-decoded each request's whole output for every streamed
 token — a 256-token answer meant 1 + 2 + … + 256 = 32,896 token decodes instead of 256. It now decodes a short window
@@ -537,19 +540,42 @@ state are a large share of it, while a 1.5B step is dominated by GPU arithmetic.
 clocks and temperatures were not recorded. Consequence for reporting: 0.5B comparisons need several interleaved runs
 and are quoted as ranges; single 0.5B runs are not compared across sessions.
 
-**Recording the GPU's state (added 2026-12-12; no runs yet).** `benchmarks/gpu_monitor.py` now runs one
-`nvidia-smi -lms 500` process during `engine_bench`, `baseline_hf` and `online_bench` and stores, for the timed section
-only, the minimum, median and maximum of the SM and memory clocks, temperature, power draw and GPU utilisation, the
-performance states seen, the share of samples with each clock-lowering reason the driver reports (thermal, power cap,
-…), and the Windows power plan (`"gpu_monitor"` in each result, with the raw samples). Without `nvidia-smi` it records
-why and changes nothing else. To test the explanation above:
+**Recording the GPU's state.** `benchmarks/gpu_monitor.py` runs one `nvidia-smi -lms 500` process during
+`engine_bench`, `baseline_hf` and `online_bench` and stores, for the timed section only, the minimum, median and maximum
+of the SM and memory clocks, temperature, power draw and GPU utilisation, the performance states seen, the share of
+samples with each clock-lowering reason the driver reports, and the Windows power plan (`"gpu_monitor"` in each result,
+with the raw samples).
+
+**The answer: other programs, not the GPU.** `run_sweep.py --plan repeat` on 2026-12-12 at 20:10–20:23 (commit
+`c21fbf6`), with no other Python process running, alternated the two models six times:
+
+| Configuration | Output tok/s, 6 runs | Spread | SM clock median | Max temperature | Share of samples at the power cap |
+|---|---|---|---|---|---|
+| 0.5B fp32, 32 at once | 418.99, 420.17, 419.55, 420.59, 419.05, 419.72 | **0.4%** | 1785 → 1770 MHz | 57 → 70 °C | 31% → 59% |
+| 1.5B int8, 32 at once | 97.75, 97.44, 97.36, 97.32, 97.18, 97.14 | 0.6% | 1785 → 1770 MHz | 67 → 72 °C | 48% → 80% |
+
+Files: `engine_20261212-201001.json` to `engine_20261212-202320.json` (12 files). Power plan in every run: "Razer
+Cortex Power Plan".
+
+- **On a quiet machine the 0.5B engine is as steady as the 1.5B** — 418.99–420.59 tok/s, against 314–417 for the same
+  configuration in the §14 sweep that morning.
+- **The GPU's state drifted but did not matter much:** over 14 minutes it warmed from 57 to 72 °C, hit its power cap
+  far more often and dropped one clock step, while the 0.5B showed no trend and the 1.5B lost 0.6%.
+- **Something else on the laptop caused the earlier swings.** Direct evidence of one such cause: a single run at 20:08
+  with the HTTP server idle but loaded in another window gave **398.2 tok/s** (`engine_20261212-200814.json`), 5% below
+  the quiet runs, with the same GPU clocks and temperature. What ran during the morning sweep was not recorded.
+  The 0.5B is the sensitive one because its steps are short (~50 ms) and much of each is CPU work.
+- The "GPU idle" reason that the driver also reports falls exactly as the power-cap share rises; it is the driver's
+  label for those samples, not evidence that the GPU was starved.
+
+**Consequence.** The 0.5B results measured while other programs may have been running — the §14 block-size, 0.5B int8
+and concurrency results, and possibly the §6.1 headline (engine 6–9% spread) — are less precise than their ranges
+suggest. The 1.5B results are unaffected. `run_sweep.py` now refuses to start, and stops before the next run, while
+any other Python process is running. Planned clean re-run of the 0.5B comparisons (41 runs, ~53 min):
 
 ```powershell
-python scripts/run_sweep.py --plan repeat      # 0.5B fp32 and 1.5B int8 alternating, 6 runs each (~16 min)
+python scripts/run_sweep.py --plan headline,block,int8small,conc
 ```
-
-If the 0.5B runs vary while the GPU's clocks, temperature and clock-lowering reasons stay flat, the cause is on the
-CPU side; if they move together, it is the GPU.
 
 ```powershell
 python scripts/run_sweep.py --dry-run     # the 32 runs and the time estimate
