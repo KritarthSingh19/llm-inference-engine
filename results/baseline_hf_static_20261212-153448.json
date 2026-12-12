@@ -1,0 +1,51 @@
+{
+  "benchmark": "baseline_hf",
+  "dev_only": false,
+  "git_commit": "66e5344",
+  "env": {
+    "python": "3.12.10",
+    "os": "Windows 11",
+    "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "torch": "2.14.1+cu126",
+    "torch_cuda": "12.6",
+    "transformers": "5.27.0",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce GTX 1650",
+    "gpu_mem_gib": 4.0,
+    "compute_capability": "7.5"
+  },
+  "config": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "mode": "static",
+    "batch_size": 2,
+    "num_requests": 64,
+    "prompt_len": 128,
+    "min_new": 16,
+    "max_new": 256,
+    "seed": 0,
+    "device": "auto",
+    "dtype": "torch.float32",
+    "effective_batch": 2,
+    "generation": {
+      "do_sample": false,
+      "repetition_penalty": 1.0,
+      "replaced_checkpoint_repetition_penalty": 1.1
+    }
+  },
+  "memory": {
+    "weights_gib": 1.84,
+    "kv_estimate_gib": 0.018,
+    "vram_free_after_load_gib": 1.264,
+    "peak_allocated_gib": 1.876
+  },
+  "metrics": {
+    "wall_time_s": 317.943,
+    "useful_output_tokens": 8698,
+    "computed_output_tokens": 11704,
+    "wasted_fraction": 0.2568,
+    "output_throughput_tok_s": 27.36,
+    "request_throughput_req_s": 0.201,
+    "latency_p50_s": 158.759,
+    "latency_p95_s": 305.526
+  }
+}
