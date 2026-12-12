@@ -19,8 +19,9 @@ pytest -q          # inside the project's virtual environment
 
 There are **120 test runs** after week 8's plotting and sweep scripts (108 after week 6). The last full pass on both machines was **94 runs** at commit `1303c65`
 (Mac about 4 seconds, Windows about 27 seconds); week 6 added 14 (13 in `test_quant.py`, 1 in
-`test_summarize_results.py`). All 108 pass on the Mac (about 4 seconds) and on the Windows laptop (about 9.5 seconds) at `3bc7b05`; the 113 at `52f538b`
-pass on the Mac too; the 117 at `66e5344` pass on the Mac; the 3 curve and pairing tests in `test_make_plots.py` were added after. Commit `1303c65` fixed the one failure seen on Windows at `8e26be0`: the load client could send a
+`test_summarize_results.py`). All 108 passed on the Mac (about 4 seconds) and on the Windows laptop (about 9.5 seconds)
+at `3bc7b05`. Week 8 added 12 tests for result grouping, charts and the sweep runner; all 120 pass on the Mac at
+`1741458` (about 4 seconds). Commit `1303c65` fixed the one failure seen on Windows at `8e26be0`: the load client could send a
 request a few milliseconds before its scheduled time, because asyncio's timer on Windows ticks only every ~15 ms
 (`wait_until` in `benchmarks/server_load.py`, covered by the 94th test).
 

@@ -34,7 +34,7 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
 | 5b–5c | Profile-driven optimisation (not in the original plan) | Each change exact and measured | ✅ Done — 100.9 → 420.4 tok/s at 32 concurrent |
 | 6 | INT8 weight-only quantization | Qwen2.5-1.5B runs on the GPU; memory, speed and quality delta reported | ✅ Done — 1.5B: half the memory of fp16, 3.2× the throughput, +0.5% perplexity (BENCHMARKING §13) |
 | 7 | Streaming FastAPI server (SSE), cancel on disconnect, load-test client | TTFT and inter-token latency under load in `results/server_*.json` | ✅ Done — median TTFT 0.140–0.142 s over HTTP; cancelled clients free their memory |
-| 8 | Ablations (block size, concurrency, INT8 on/off), plots from JSON, final README | Every README number traceable to a results file | 🟨 In progress — ablations done (BENCHMARKING §14), five charts from `results/` with a source list; left: final README pass and resume bullets |
+| 8 | Ablations (block size, concurrency, INT8 on/off), plots from JSON, final README | Every README number traceable to a results file | ✅ Done — ablations (BENCHMARKING §14), five charts from `results/` with a source list (`plots/SOURCES.md`), final README |
 
 ## 4. Next steps, in order
 
@@ -47,7 +47,9 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
    - ✅ `scripts/summarize_results.py`: groups repeated runs by configuration and commit, shows mean and range.
    - ✅ Four fp32 headline runs repeated 3 times at one commit: 1.54× at 8, 1.66× at 32 (BENCHMARKING §6.1).
    - ✅ Online benchmark run at 4 rates: engine median time-to-first-token 0.109–0.125 s vs 4.971–12.285 s (§10.1).
-   - ⬜ Find why the engine's throughput varies 6–9% between runs and rose each round; add more repeats.
+   - 🟨 Engine run-to-run variation: measured again in the week-8 sweep (BENCHMARKING §14.4) — large for 0.5B
+     (314–417 tok/s for one configuration), under 1% for 1.5B. Cause still unmeasured; next step is to record GPU
+     clocks and temperature with each run.
    - ⬜ Repeat the online runs (currently one per rate).
 3. **Week 7 — server built 2026-12-11.** `python -m server`; 20 tests (DESIGN §11, ADR-015).
    - ✅ `pytest -q`: 94 pass on the Mac and on Windows.
@@ -57,7 +59,7 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
      re-decode the whole output).
 4. **Speed (optional).** CUDA graphs for decode steps: CPU work per step is now about equal to GPU time.
    Smaller win: store K/V in the layout decode attention needs, removing ~2.7 ms/step of copies.
-5. **Week 6, then week 8** as planned.
+5. ✅ **Week 6 (INT8) and week 8 (comparisons, charts, final README)** — done 2026-12-12 (BENCHMARKING §13–14).
 
 ## 5. Revised week 6 goal
 

@@ -1,11 +1,13 @@
 # llm-inference-engine
 
-An LLM inference engine built from scratch — **paged KV cache** and **continuous batching**, the
-core ideas behind servers like vLLM — that runs on a 4 GB laptop GPU, produces **exactly the same
-output as Hugging Face**, and is **1.54–1.66× faster** than Hugging Face `generate()` at the same
-number of concurrent requests — with a **~0.1 s time-to-first-token** when requests arrive over time,
-against 5–12 s for a naive Hugging Face server. With **INT8 weights** it also runs Qwen2.5-1.5B on the same
-card at 3.2× the throughput of fp16, for +0.5% perplexity.
+An LLM inference engine built from scratch — **paged KV cache** and **continuous batching**, the core ideas
+behind servers like vLLM — that runs on a 4 GB laptop GPU and produces **exactly the same output as Hugging Face**.
+
+- **1.54× and 1.66× the throughput** of Hugging Face `generate()` with 8 and 32 requests at once, rising to
+  2.08× at 64; level with it (0.94×) when there is only one request and nothing to batch.
+- **~0.1 s median time to first token** when requests arrive over time, against 5–12 s for a naive Hugging Face server.
+- **INT8 weights** fit Qwen2.5-1.5B in 1.44 GiB on the same card, at **3.22× the throughput of fp16** for +0.5%
+  perplexity.
 
 ![Offline throughput, engine vs naive HF](plots/engine_vs_hf.png)
 
@@ -63,10 +65,14 @@ run-to-run noise.
 
 ### Limitations
 
-- Offline numbers are means of only 3 runs; the engine varies more between runs (6–9%) than HF (under 2%).
-  Online numbers are single runs.
+- Few runs: offline comparisons are means of 3–4 runs, online numbers and the concurrency sweep single runs.
+- Run-to-run variation is large for the 0.5B model and small for the 1.5B (under 1%). The same 0.5B configuration
+  (32 at once, block 16) gave 391.3 tok/s (3 runs, 2026-12-11) and 345.4 tok/s (4 runs, 314–417, 2026-12-12), which
+  is why the headline and INT8 tables differ. Comparisons are only made between runs of one session and one commit
+  ([BENCHMARKING §14.4](docs/BENCHMARKING.md#144-run-to-run-variation-05b)).
+- With one request at a time the engine is 6% slower than HF: batching is where its advantage comes from.
 - Prompts are random tokens: valid for speed, silent on answer quality.
-- One GPU and one model size.
+- One GPU; the main comparisons use one model (Qwen2.5-0.5B), with Qwen2.5-1.5B only in the INT8 runs.
 - The baseline is naive Hugging Face `generate()`, not an optimised server such as vLLM.
 
 ## How it works
@@ -96,6 +102,11 @@ Full design: [docs/DESIGN.md](docs/DESIGN.md).
   off.** All comparisons force plain greedy decoding, otherwise the baseline would be doing different work.
 - **Profile, don't guess.** The first optimisation, based on a guess, gained only 1–9%. Profiling then
   found the two changes that took the engine from 109.7 to 420.4 tokens/s.
+- **Not every knob matters.** KV block size 8, 16 and 32 gave overlapping results (308.7 / 345.4 / 323.2 tok/s),
+  so the default stays 16.
+- **INT8 is for fitting, not for speed.** It made the 0.5B model 23% slower (each step converts the weights back to
+  fp32) and the 1.5B model 3.22× faster than fp16 — because fp16 is slow on this GPU and left too little memory for
+  the KV cache.
 
 Each decision and its evidence: [docs/DECISIONS.md](docs/DECISIONS.md).
 
@@ -159,8 +170,11 @@ docs/          the documents below
 
 ## Status
 
-Done: own model, paged KV cache, continuous-batching engine, benchmarks (offline and with requests arriving
-over time), profiling-driven optimisation, streaming HTTP server with a GPU load test.
-INT8 weight-only quantization (week 6): Qwen2.5-1.5B in 1.44 GiB of weights, 3.2× the throughput of fp16 at +0.5%
-perplexity on WikiText-2 (BENCHMARKING §13).
-Next: ablations, plots and the final write-up (week 8); reducing the server's HTTP overhead; CUDA graphs.
+Done (all 8 roadmap weeks): own model, paged KV cache, continuous-batching engine, benchmarks offline and with
+requests arriving over time, profiling-driven optimisation, streaming HTTP server with a GPU load test, INT8
+weight-only quantization with a perplexity check, one-setting-at-a-time comparisons, and charts drawn from the
+result files.
+
+Possible next steps: cut the server's 15–33 ms HTTP overhead; CUDA graphs for the small-batch decode step; a fused
+int8 matmul kernel so INT8 stops costing speed; record GPU clocks and temperature with each run to explain the
+0.5B variation.
