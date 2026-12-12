@@ -1,0 +1,50 @@
+{
+  "benchmark": "detok_bench",
+  "git_commit": "45234f0",
+  "dev_only": false,
+  "env": {
+    "python": "3.12.10",
+    "os": "Windows 11",
+    "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "torch": "2.14.1+cu126",
+    "torch_cuda": "12.6",
+    "transformers": "5.27.0",
+    "device": "cpu"
+  },
+  "config": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "num_requests": 64,
+    "min_new": 16,
+    "max_new": 256,
+    "seed": 0,
+    "repeats": 3,
+    "total_tokens": 8698,
+    "token_ids": "random, seeded"
+  },
+  "results": {
+    "full_redecode": {
+      "total_s": [
+        0.2539,
+        0.2513,
+        0.2517
+      ],
+      "total_s_median": 0.2517,
+      "ms_per_token": 0.0289,
+      "longest_last_token_ms": 0.0747,
+      "longest_first_token_ms": 0.0042
+    },
+    "windowed": {
+      "total_s": [
+        0.0569,
+        0.0546,
+        0.0541
+      ],
+      "total_s_median": 0.0546,
+      "ms_per_token": 0.0063,
+      "longest_last_token_ms": 0.0061,
+      "longest_first_token_ms": 0.0064
+    }
+  },
+  "identical_text": true,
+  "speedup_total": 4.61
+}
