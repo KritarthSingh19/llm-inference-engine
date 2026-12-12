@@ -1,6 +1,6 @@
 # Roadmap
 
-**Last updated:** 2026-12-11 · **Status:** weeks 1–5 complete, plus profiling-driven optimisation, repeated headline runs and an online (arrival-rate) benchmark.
+**Last updated:** 2026-12-12 · **Status:** all 8 planned weeks complete — engine, benchmarks, profiling-driven optimisation, streaming server, INT8, one-setting-at-a-time comparisons, charts and final README. Open items are in §4.
 
 This file answers three questions: *what is the plan, where are we, and what comes next.*
 Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes lives in
@@ -38,7 +38,7 @@ Results live in [BENCHMARKING.md](BENCHMARKING.md); the reasoning behind changes
 
 ## 4. Next steps, in order
 
-1. **Loose ends — done 2026-12-11** (code written; tests to run on Mac and Windows).
+1. **Loose ends — done 2026-12-11.**
    - ✅ `git_commit()` ignores untracked files, so `-dirty` means changed code (ADR-014).
    - ✅ `--dtype auto` measures fp16 vs fp32 on the GPU and uses the faster (ADR-012).
    - ✅ `LLMEngine.abort()` to cancel a request; aborting a finished request no longer marks it aborted.
@@ -85,3 +85,6 @@ quality honestly — including if it is slower than fp32 Qwen2.5-0.5B.
 | 2026-12-11 | Repeated headline runs (3×): 1.54× / 1.66× vs HF; online: median TTFT 0.109–0.125 s vs 4.971–12.285 s | `results/*_20261211-14*.json` |
 | 2026-12-11 | Streaming HTTP server with cancel on disconnect, and a load-test client | `server/`, `benchmarks/server_load.py`, ADR-015 |
 | 2026-12-11 | Server load test: median TTFT 0.140–0.142 s over HTTP (+15–33 ms vs in-process); cancelled clients free all memory | `results/server_load_*.json` |
+| 2026-12-11 | INT8 weight-only quantization: Qwen2.5-1.5B weights 2.875 → 1.441 GiB, perplexity 15.61 → 15.70 | `results/quant_eval_*.json`, ADR-016 |
+| 2026-12-12 | Charts drawn from `results/` with a value-by-value source list | `scripts/make_plots.py`, `plots/SOURCES.md` |
+| 2026-12-12 | One-setting-at-a-time sweep (32 runs): block size no measurable effect; engine 0.94× HF at 1 request → 2.08× at 64; 1.5B int8 3.22× fp16 over 3 runs | `results/*_20261212-1*.json`, BENCHMARKING §14 |

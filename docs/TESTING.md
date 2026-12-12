@@ -17,13 +17,13 @@ Each link is tested separately, so a failure points to one component.
 pytest -q          # inside the project's virtual environment
 ```
 
-There are **120 test runs** after week 8's plotting and sweep scripts (108 after week 6). The last full pass on both machines was **94 runs** at commit `1303c65`
-(Mac about 4 seconds, Windows about 27 seconds); week 6 added 14 (13 in `test_quant.py`, 1 in
-`test_summarize_results.py`). All 108 passed on the Mac (about 4 seconds) and on the Windows laptop (about 9.5 seconds)
-at `3bc7b05`. Week 8 added 12 tests for result grouping, charts and the sweep runner; all 120 pass on the Mac at
-`1741458` (about 4 seconds). Commit `1303c65` fixed the one failure seen on Windows at `8e26be0`: the load client could send a
-request a few milliseconds before its scheduled time, because asyncio's timer on Windows ticks only every ~15 ms
-(`wait_until` in `benchmarks/server_load.py`, covered by the 94th test).
+There are **120 test runs**. All 120 pass on the Mac at `1741458` (about 4 seconds); the last run on the Windows
+laptop was the 108 of week 6, all passing at `3bc7b05` (about 9.5 seconds). Week 8 added 12 tests (result
+grouping, charts, sweep runner) that need no GPU.
+
+History: 94 at `1303c65` on both machines (that commit fixed the one Windows-only failure: the load client could
+send a request a few milliseconds early because asyncio's timer on Windows ticks only every ~15 ms — `wait_until`
+in `benchmarks/server_load.py`); week 6 added 14 (13 in `test_quant.py`, 1 in `test_summarize_results.py`).
 
 Tests that need PyTorch use `pytest.importorskip`, so a machine without it skips them instead of failing.
 
@@ -206,5 +206,6 @@ but one in the first few tokens is a bug.
 
 ## 6. Gaps
 
-- No check of output **quality** on real text yet — needed before any INT8 claim.
-- No continuous integration: tests are run by hand on both machines.
+- Output **quality** on real text is checked only by `scripts/quant_eval.py` (WikiText-2 perplexity and greedy
+  agreement, BENCHMARKING §13.1), run by hand on the GPU — not by the unit tests.
+- No continuous integration: tests are run by hand on both machines; the 120 have not yet been run on Windows.

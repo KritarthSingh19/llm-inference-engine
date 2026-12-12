@@ -10,7 +10,7 @@ percentages were computed from those files.
 |---|---|
 | Hardware | Windows 11 laptop · AMD Ryzen 5 5600H · NVIDIA GeForce GTX 1650, 4 GB (Turing, compute capability 7.5) |
 | Software | Python 3.12.10 · torch 2.14.1+cu126 · transformers 5.27.0 — recorded in every JSON under `env` |
-| Model | `Qwen/Qwen2.5-0.5B-Instruct` |
+| Model | `Qwen/Qwen2.5-0.5B-Instruct`; also `Qwen/Qwen2.5-1.5B-Instruct` in the INT8 runs (§13–14) |
 
 The Mac (Apple Silicon) is used only to check that code runs and is correct. Its runs are marked
 `"dev_only": true` and saved to `results/dev/`, which git ignores.
@@ -41,7 +41,7 @@ this: `"repetition_penalty": 1.0` and `"replaced_checkpoint_repetition_penalty":
 | **Engine** | This project: paged KV cache and continuous batching with at most N requests running at once | `python -m benchmarks.engine_bench --max-num-seqs N` |
 
 Engine settings in every run: 16-token blocks, 0.5 GiB KV pool, token budget 2048 per step.
-No run below ran out of KV memory (`preemptions = 0` in every engine JSON).
+No run ran out of KV memory (`preemptions = 0`) except Qwen2.5-1.5B in fp16, where only a 0.1 GiB pool fits (§13.2, §14.3).
 
 **Fair comparison:** HF static with batch size N is compared with the engine at `--max-num-seqs N`,
 in the same dtype.
@@ -68,8 +68,8 @@ in the same dtype.
 
 **Reading latency correctly.** Because all requests arrive at time zero, latency here includes time
 spent waiting in the queue — so in a 20-second run the median request finishes after roughly half of it.
-These are *offline completion times*, not the response times a live user would see.
-Time-to-first-token is not measured yet.
+These are *offline completion times*, not the response times a live user would see. Time to first token is
+measured by the online benchmark (§10) and the server load test (§12).
 
 ## 6. Results
 
@@ -194,9 +194,11 @@ State these wherever the results are shown:
 1. **Online results are single runs.** The time-to-first-token results (§10.1) come from one run per rate,
    with one seeded arrival sequence each. The size of the gap is clear, but exact multiples should be quoted as ranges.
 2. **Random-token prompts.** Fine for measuring speed; says nothing about the quality of the answers.
-3. **Few repeats.** The offline headline uses 3 runs per configuration. The engine varied 6–9% between runs and sped
-   up from round to round, for reasons not yet measured (§6.1).
-4. **One GPU, one model size:** a GTX 1650 and Qwen2.5-0.5B.
+3. **Few repeats, and large variation for the 0.5B model.** Offline comparisons use 3–4 runs per configuration and
+   the concurrency sweep one. The 0.5B engine varied 6–9% within the §6.1 rounds and 314–417 tok/s for one
+   configuration in the week-8 sweep; the 1.5B under 1%. Cause not measured (§14.4). Comparisons are made only within
+   one session and commit.
+4. **One GPU; the main comparisons on one model** (Qwen2.5-0.5B), with Qwen2.5-1.5B only in the INT8 runs.
 5. **The baseline is naive HF `generate()`**, not vLLM or another optimised server.
 6. **`-dirty` in the recorded git commit of the existing results.** Until 2026-12-11 the check also counted
    untracked files — including earlier result JSONs not yet committed — so `-dirty` in those files does not
@@ -292,10 +294,10 @@ python scripts/summarize_results.py --since 20261212 --files   # only newer runs
 the group with the most runs (then the newest), and it writes `plots/SOURCES.md`, listing every plotted value with
 its files and commit. A chart whose data is missing is skipped, never filled in. The two week-8 curves
 (`block_size.png`, `concurrency.png`) take every point from a single commit — the one that measured the most
-points — so runs of different code never share a line; they appear once the §14 sweep has run.
+points — so runs of different code never share a line. Both are drawn from the §14 sweep.
 
 ```powershell
-python scripts/make_plots.py      # plots/engine_vs_hf.png, ttft_vs_rate.png, int8.png, SOURCES.md
+python scripts/make_plots.py      # plots/*.png (engine_vs_hf, ttft_vs_rate, int8, block_size, concurrency) and SOURCES.md
 ```
 
 To measure run-to-run variation, run each headline configuration at least three times at one commit,

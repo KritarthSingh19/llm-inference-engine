@@ -1,6 +1,6 @@
 # Design — llm-inference-engine
 
-How the engine works, as of 2026-12-11 (engine code at commit `88b3f22`, plus `LLMEngine.abort`).
+How the engine works, as of 2026-12-12 (code at `97bb351`: engine, HTTP server and INT8 weights).
 *Why* each choice was made, with evidence, is in [DECISIONS.md](DECISIONS.md).
 
 ## 0. Terms used in this document
@@ -72,7 +72,7 @@ engine = LLMEngine(model, num_blocks=1365, block_size=16,
 # Offline: submit everything, run to completion, get token ids back in order.
 outputs = engine.generate([prompt_ids_a, prompt_ids_b], max_new_tokens=[64, 128])
 
-# Step by step (what the benchmark and, later, the server do):
+# Step by step (what the benchmarks and the server do):
 seq = engine.add_request(prompt_ids_c, max_new_tokens=32)
 while engine.has_unfinished():
     for finished in engine.step():
@@ -120,6 +120,9 @@ position 20 is slot 2×16 + 4 = 36. A request's tokens can sit anywhere in the p
 (`BlockTable.ensure_capacity`, which either reserves every block it needs or none). All its blocks
 return to the pool the moment it finishes, is preempted or is aborted. At most `block_size − 1`
 slots per request are unused.
+
+**Block size.** 16 tokens by default. The week-8 comparison of 8, 16 and 32 found no difference measurable above
+run-to-run noise (BENCHMARKING §14.1), so the default stays.
 
 **Reference counts.** The allocator counts owners per block so that blocks could later be shared
 between requests with a common prompt prefix. Nothing shares blocks today.
@@ -208,7 +211,9 @@ batch. The engine never uses it; it is the simple reference the tests compare th
 | Engine KV pool | 0.50 GiB | `results/engine_20261211-034600.json` → `memory.kv_pool_gib` |
 | Engine peak allocated | 2.48 GiB | same file → `memory.peak_allocated_gib` |
 
-Qwen2.5-1.5B needs about 6 GB of weights in fp32 and does not fit — the reason for INT8 in week 6.
+Qwen2.5-1.5B needs about 6 GB of weights in fp32 and does not fit. In fp16 (2.875 GiB) it fits only with a
+0.1 GiB KV pool (peak 3.11 GiB, `results/engine_20261212-155508.json`); with INT8 weights (§12) it takes 1.441 GiB
+and runs with the full 0.5 GiB pool (peak 2.25 GiB, `results/engine_20261211-221424.json`).
 
 ## 10. Where the time goes
 

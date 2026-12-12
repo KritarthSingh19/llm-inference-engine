@@ -52,7 +52,8 @@ its blocks, gets a new one only when the last is full, and returns them all when
 paged = contiguous on the real model.
 
 **Consequences.** Attention must collect keys and values through each request's block list.
-The block size has not been tuned yet (planned for week 8).
+Block sizes 8, 16 and 32 were compared in week 8: no difference measurable above run-to-run noise
+(308.7 / 345.4 / 323.2 tok/s, overlapping ranges; BENCHMARKING §14.1), so 16 stays.
 
 ## ADR-003 — Scheduler: first come first served, decode first, preempt the newest by recompute
 **Context.** When the KV pool fills up, some request has to give its memory back. Two options: copy its
@@ -65,8 +66,10 @@ admitted in a step that preempted; requests that can never fit are aborted.
 
 **Evidence.** `tests/test_scheduler.py`; `tests/test_engine.py::test_tiny_pool_preempts_and_stays_exact`.
 
-**Consequences.** Simple and exact, but recomputing costs prefill time. No benchmark run has preempted
-(`recomputed_tokens = 0` everywhere), so that cost has not been measured under memory pressure.
+**Consequences.** Simple and exact, but recomputing costs prefill time. The only benchmark runs that preempted are
+Qwen2.5-1.5B in fp16, where just a 0.1 GiB pool fits: 50 preemptions and 7,457 recomputed tokens per run, every run
+still finishing all 8,698 output tokens (`engine_20261212-155508.json` and its two repeats). How much of that
+configuration's slowness is recomputation, rather than slow fp16 arithmetic, has not been separated.
 
 ## ADR-004 — Pack each step into one batch with no padding
 **Context.** Continuous batching mixes prompts (many tokens each) and decodes (one token each) in the same step.
