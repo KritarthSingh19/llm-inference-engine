@@ -34,16 +34,25 @@ NVIDIA GTX 1650 (4 GB) · fp32 · Qwen2.5-0.5B-Instruct · the same 64 requests 
 
 ![Median time to first token vs request rate](plots/ttft_vs_rate.png)
 
-**INT8 weights** — one run each ([BENCHMARKING §13](docs/BENCHMARKING.md#13-int8-weights--memory-quality-and-speed-week-6)):
+**INT8 weights** — speed from repeated runs at one commit (`66e5344`); memory and perplexity from one deterministic
+run each ([BENCHMARKING §13](docs/BENCHMARKING.md#13-int8-weights--memory-quality-and-speed-week-6),
+[§14](docs/BENCHMARKING.md#14-one-setting-at-a-time-week-8)):
 
-| Model | Weights | Weight memory | WikiText-2 perplexity | Output tokens/s (32 at once) |
+| Model | Weights | Weight memory | WikiText-2 perplexity | Output tokens/s, 32 at once: mean (min–max, runs) |
 |---|---|---|---|---|
-| Qwen2.5-0.5B | fp32 | 1.84 GiB | 23.27 | 391.3 (mean of 3) |
-| Qwen2.5-0.5B | int8 | **0.46 GiB** | 23.16 | 249.9 (−36%: dequantizing costs time when the model already fits) |
-| Qwen2.5-1.5B | fp16 | 2.88 GiB | 15.61 | 30.2 (only a 0.1 GiB KV pool fits; 50 preemptions) |
-| Qwen2.5-1.5B | int8 | **1.44 GiB** | 15.70 | **97.3** (3.2×) |
+| Qwen2.5-0.5B | fp32 | 1.84 GiB | 23.27 | 345.4 (314.1–416.9, 4) |
+| Qwen2.5-0.5B | int8 | **0.46 GiB** | 23.16 | 266.4 (242.3–290.1, 3) — 23% slower: dequantizing costs time when the model already fits |
+| Qwen2.5-1.5B | fp16 | 2.88 GiB | 15.61 | 30.1 (30.1–30.2, 3) — only a 0.1 GiB KV pool fits; 50 preemptions per run |
+| Qwen2.5-1.5B | int8 | **1.44 GiB** | 15.70 | **96.8** (96.6–97.3, 3) — **3.22×** |
 
 ![INT8: memory, perplexity and throughput](plots/int8.png)
+
+**One setting at a time** ([BENCHMARKING §14](docs/BENCHMARKING.md#14-one-setting-at-a-time-week-8)): the engine's
+lead over naive HF grows with load — 0.94× with one request at a time (nothing to batch, so the scheduler is pure
+overhead), 1.53× at 8, **2.08× at 64** — and the KV block size (8 / 16 / 32) makes no difference measurable above
+run-to-run noise.
+
+![Throughput vs requests at once](plots/concurrency.png)
 
 - **Exact.** fp32 logits are identical to Hugging Face (maximum difference 0) and greedy outputs match
   token for token. Tests check this chain from the model up to the full engine.

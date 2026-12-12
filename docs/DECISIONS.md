@@ -268,9 +268,10 @@ compute (slower on this GPU).
 
 **Evidence.** `tests/test_quant.py`: per-weight error within half a step; logits within cosine 0.99 of fp32 on
 tiny models; batching still exact with an int8 model. On the GTX 1650 (BENCHMARKING §13): Qwen2.5-1.5B weights
-2.875 → 1.441 GiB, perplexity 15.61 → 15.70, throughput 30.2 → 97.3 tok/s against fp16; Qwen2.5-0.5B weights
-1.840 → 0.462 GiB, perplexity 23.27 → 23.16, throughput 391.3 → 249.9 tok/s against fp32.
+2.875 → 1.441 GiB, perplexity 15.61 → 15.70, throughput 30.1 → 96.8 tok/s against fp16; Qwen2.5-0.5B weights
+1.840 → 0.462 GiB, perplexity 23.27 → 23.16, throughput 345.4 → 266.4 tok/s against fp32 (three or more runs
+each at commit `66e5344`, BENCHMARKING §14.3).
 
-**Consequences.** It makes Qwen2.5-0.5B 36% *slower* than fp32, as expected, because each step reads the int8 weights and
+**Consequences.** It makes Qwen2.5-0.5B 23% *slower* than fp32, as expected, because each step reads the int8 weights and
 writes and reads an fp32 copy; the point is fitting the 1.5B model. A fused int8 kernel would remove that cost and
 is out of scope. Quality is reported as perplexity, not assumed.

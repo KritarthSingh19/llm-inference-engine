@@ -393,10 +393,10 @@ idle machine. One run each.
 | Qwen2.5-1.5B | int8 | 0.5 GiB | 2.25 GiB | **97.3** | 57.5 / 82.0 s | 32 | 0 | `engine_20261211-221424.json` |
 | Qwen2.5-1.5B | fp16 | 0.1 GiB | 3.11 GiB | 30.2 | 168.5 / 271.1 s | 27 | 50 (7,457 tokens recomputed) | `engine_20261211-221950.json` |
 
-- **0.5B: int8 is 36% slower than fp32** (249.9 vs a mean of 391.3; 29% below the slowest fp32 run). This was
-  expected (DESIGN §12): every step converts the int8 weights to fp32 before multiplying. Note the fp32 runs are at
-  an earlier commit; the decode path they exercise is unchanged by week 6.
-- **1.5B: int8 is 3.2× faster than fp16** (97.3 vs 30.2 tok/s), using 0.86 GiB less peak memory while holding a 5×
+- **0.5B: int8 is slower than fp32** (249.9 vs a mean of 391.3 here, from different commits; 23% slower in the
+  same-commit repeats of §14.3). This was expected (DESIGN §12): every step converts the int8 weights to fp32
+  before multiplying.
+- **1.5B: int8 is 3.2× faster than fp16** (97.3 vs 30.2 tok/s; 3.22× over three runs each in §14.3), using 0.86 GiB less peak memory while holding a 5×
   larger KV pool. Two causes, which this run does not separate: fp16 matmuls are slow on this GPU (§7, ADR-009),
   and the fp16 model left room for only a 0.1 GiB pool, so the scheduler preempted 50 times. The perplexity eval,
   which has no KV pool, shows the same 3.3× gap, so the slow fp16 arithmetic is a large part of it.
@@ -418,19 +418,73 @@ Close everything else that uses the GPU or CPU first (check with `Get-Process py
 
 ## 14. One setting at a time (week 8)
 
-**Status: runner written and unit-tested; not yet run on the GPU. No numbers yet.**
-
-`scripts/run_sweep.py` runs each comparison as separate benchmark processes, so every run writes its own JSON
-exactly as a hand-run one would. It refuses to start if tracked files are modified (results would be stamped
-`-dirty`) or if the GPU already has more than 600 MiB in use, and interleaves repeats in rounds.
+All 32 runs by `scripts/run_sweep.py` on 2026-12-12, at commit `66e5344`, on the idle GTX 1650; 32 ok, 0 failed,
+70 minutes. Charts: `plots/block_size.png`, `plots/concurrency.png`; every value and file: `plots/SOURCES.md`.
 
 | Plan | What changes | Everything else | Runs |
 |---|---|---|---|
 | `block` | KV block size 8 / 16 / 32 | engine, 32 at once, fp32, 0.5B | 3 each |
 | `conc` | requests at once 1, 2, 4, 8, 16, 32, 64 — engine and naive HF | fp32, 0.5B | 1 each |
-| `int8` | 0.5B int8, 1.5B int8, 1.5B fp16 (0.1 GiB pool) | engine, 32 at once | 3 each (repeats §13.2's single runs) |
+| `int8` | 0.5B int8, 1.5B int8, 1.5B fp16 (0.1 GiB pool) | engine, 32 at once | 3 each |
+
+### 14.1 Block size — no measurable effect
+
+| Block size | Output tok/s, mean (min–max) | Runs |
+|---|---|---|
+| 8 | 308.7 (303.4–313.4) | 3 |
+| 16 | 345.4 (314.1–416.9) | 4 — the `conc` plan's 32-at-once run has the same settings and joins this group |
+| 32 | 323.2 (304.3–341.1) | 3 |
+
+The three ranges overlap. Without the one 416.9 run, block 16's three runs (314.1–331.9) sit between the other
+two sizes. Decode attention gathers keys and values through the block table either way, and with a 0.5 GiB pool
+none of the sizes ran out of blocks (no preemptions), so a large difference was not expected. **Block size 16
+stays the default; this run gives no reason to change it.**
+
+### 14.2 Requests at once — the engine's lead grows with load
+
+| Requests at once | Naive HF tok/s | HF wasted compute | Engine tok/s | Engine ÷ HF |
+|---|---|---|---|---|
+| 1 | 18.6 | 0% | 17.4 | **0.94×** |
+| 2 | 27.4 | 25.7% | 31.0 | 1.13× |
+| 4 | 57.5 | 36.8% | 60.9 | 1.06× |
+| 8 | 109.7 | 42.2% | 167.5 | 1.53× |
+| 16 | 130.8 | 45.0% | 239.1 | 1.83× |
+| 32 | 238.3 | 45.6% | 345.4 (mean of 4) | 1.45× (1.75× against the single `conc` run, 416.9) |
+| 64 | 253.0 | 46.9% | 526.0 | **2.08×** |
+
+- **At 1 request at a time the engine is 6% slower than HF.** There is nothing to batch, so the scheduler, block
+  tables and Python per-step work are pure overhead. Continuous batching pays off only once requests share steps.
+- **HF's waste grows with batch size** (0% → 47%): a static batch runs until its longest request ends, so short
+  requests sit idle. The engine wastes nothing at any size.
+- **The engine keeps scaling to 64; HF flattens** (238 → 253 tok/s from 32 to 64) because its batch of 64 spends
+  almost half its compute on finished requests.
+- One run per point except engine at 32. The engine's jump from 4 (60.9) to 8 (167.5) is larger than 2×; with one run
+  per point and the variation described in §14.4, this is not interpreted further.
+
+### 14.3 INT8 repeats — the week-6 single runs hold
+
+| Configuration | Output tok/s, mean (min–max) | Runs | Week-6 single run (§13.2) |
+|---|---|---|---|
+| 0.5B fp32 (block 16 group, same commit) | 345.4 (314.1–416.9) | 4 | 391.3 (3 runs, commit `49d64b6`) |
+| 0.5B int8 | 266.4 (242.3–290.1) | 3 | 249.9 |
+| 1.5B int8 | **96.8** (96.6–97.3) | 3 | 97.3 |
+| 1.5B fp16, 0.1 GiB pool | 30.1 (30.1–30.2) | 3 | 30.2 |
+
+- **1.5B: int8 is 3.22× faster than fp16**, now from three runs each with almost no spread; every fp16 run was
+  preempted 50 times (7,457 tokens recomputed).
+- **0.5B: int8 is 23% slower than fp32 at the same commit** (266.4 vs 345.4). Every int8 run (≤ 290.1) was slower
+  than every fp32 run (≥ 314.1). The week-6 figure of 36% compared against fp32 runs from an earlier commit.
+
+### 14.4 Run-to-run variation (0.5B)
+
+The 1.5B runs barely vary (coefficient of variation 0.2–0.5%). The 0.5B runs vary much more: the same block-16,
+32-at-once configuration gave 314.1–331.9 tok/s at 15:02–15:07 and 416.9 tok/s at 15:45; the three 0.5B int8 runs
+fell 290.1 → 266.8 → 242.3 across the sweep. A 0.5B step is short (~60 ms), so CPU-side work and clock or thermal
+state are a large share of it, while a 1.5B step is dominated by GPU arithmetic. That explanation is a hypothesis —
+clocks and temperatures were not recorded. Consequence for reporting: 0.5B comparisons need several interleaved runs
+and are quoted as ranges; single 0.5B runs are not compared across sessions.
 
 ```powershell
-python scripts/run_sweep.py --dry-run     # the 32 runs and the time estimate (~1 hour)
+python scripts/run_sweep.py --dry-run     # the 32 runs and the time estimate
 python scripts/run_sweep.py               # run them
 ```

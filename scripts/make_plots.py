@@ -217,7 +217,7 @@ def _style(ax, ylabel: str):
 
 
 def _titles(ax, title: str, subtitle: str):
-    ax.set_title(title, color=INK, loc="left", fontsize=12, pad=24)
+    ax.set_title(title, color=INK, loc="left", fontsize=12, pad=24 + 11 * subtitle.count("\n"))
     ax.text(0, 1.03, subtitle, transform=ax.transAxes, color=INK2, fontsize=8.5, va="bottom")
 
 
@@ -344,8 +344,8 @@ def draw_block(data, path: Path):
     _style(ax, "output tokens / s")
     n = sorted({s["n"] for s in pts.values()})
     _titles(ax, "Engine throughput by KV block size",
-            f"Qwen2.5-0.5B, fp32, 32 at once, 0.5 GiB pool · bar = mean of {'/'.join(map(str, n))} runs, "
-            f"dots = each run · commit {data['commit']}")
+            f"Qwen2.5-0.5B, fp32, 32 at once, 0.5 GiB pool, commit {data['commit']}\n"
+            f"bar = mean of {'/'.join(map(str, n))} runs, dots = each run")
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
@@ -368,8 +368,11 @@ def draw_concurrency(data, path: Path):
     ax.set_xlabel("requests at once (engine: max running; HF: batch size)", color=INK2)
     ax.set_ylim(bottom=0)
     _style(ax, "output tokens / s")
+    multi = [f"{names.get(sy, sy).split(' (')[0]} at {x}: mean of {st['n']}"
+             for sy, pts in data["series"].items() for x, st in pts.items() if st["n"] > 1]
+    runs_note = "one run per point" + (f" ({'; '.join(multi)})" if multi else "")
     _titles(ax, "Throughput as more requests run at once",
-            f"Qwen2.5-0.5B, fp32, GTX 1650, 64 requests · one run per point · commit {data['commit']}")
+            f"Qwen2.5-0.5B, fp32, GTX 1650, 64 requests, commit {data['commit']}\n{runs_note}")
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)

@@ -33,9 +33,36 @@ the files and commits it came from. Regenerate with `python scripts/make_plots.p
 
 | Model | Weights | Weight GiB | Perplexity | tok/s (runs, min–max) | KV pool GiB | Quality file | Speed files |
 |---|---|---|---|---|---|---|---|
-| 0.5B | fp32 | 1.840 | 23.27 | 391.3 (3, 353.6–419.9) | 0.5 | quant_eval_qwen25-05b-instruct_none_20261211-170714.json | engine_20261211-144122.json, engine_20261211-144533.json, engine_20261211-145012.json |
-| 0.5B | int8 | 0.462 | 23.16 | 249.9 (1, 249.9–249.9) | 0.5 | quant_eval_qwen25-05b-instruct_int8_20261211-201246.json | engine_20261211-221225.json |
-| 1.5B | fp16 | 2.875 | 15.61 | 30.2 (1, 30.2–30.2) | 0.1 | quant_eval_qwen25-15b-instruct_none_20261211-202523.json | engine_20261211-221950.json |
-| 1.5B | int8 | 1.441 | 15.70 | 97.3 (1, 97.3–97.3) | 0.5 | quant_eval_qwen25-15b-instruct_int8_20261211-214504.json | engine_20261211-221424.json |
+| 0.5B | fp32 | 1.840 | 23.27 | 345.4 (4, 314.1–416.9) | 0.5 | quant_eval_qwen25-05b-instruct_none_20261211-170714.json | engine_20261212-150245.json, engine_20261212-150454.json, engine_20261212-150656.json, engine_20261212-154519.json |
+| 0.5B | int8 | 0.462 | 23.16 | 266.4 (3, 242.3–290.1) | 0.5 | quant_eval_qwen25-05b-instruct_int8_20261211-201246.json | engine_20261212-154804.json, engine_20261212-155556.json, engine_20261212-160352.json |
+| 1.5B | fp16 | 2.875 | 15.61 | 30.1 (3, 30.1–30.2) | 0.1 | quant_eval_qwen25-15b-instruct_none_20261211-202523.json | engine_20261212-155508.json, engine_20261212-160301.json, engine_20261212-161115.json |
+| 1.5B | int8 | 1.441 | 15.70 | 96.8 (3, 96.6–97.3) | 0.5 | quant_eval_qwen25-15b-instruct_int8_20261211-214504.json | engine_20261212-154958.json, engine_20261212-155751.json, engine_20261212-160545.json |
 
-- 1.5B fp16: KV pool 0.1 GiB; preemptions per run: 50.
+- 1.5B fp16: KV pool 0.1 GiB; preemptions per run: 50, 50, 50.
+
+## block_size.png — output tok/s, commit 66e5344
+
+| System | Block size | Mean | Min–max | Runs | Files |
+|---|---|---|---|---|---|
+| Engine | 8 | 308.7 | 303.4–313.4 | 3 | engine_20261212-150203.json, engine_20261212-150410.json, engine_20261212-150613.json |
+| Engine | 16 | 345.4 | 314.1–416.9 | 4 | engine_20261212-150245.json, engine_20261212-150454.json, engine_20261212-150656.json, engine_20261212-154519.json |
+| Engine | 32 | 323.2 | 304.3–341.1 | 3 | engine_20261212-150326.json, engine_20261212-150533.json, engine_20261212-150734.json |
+
+## concurrency.png — output tok/s, commit 66e5344
+
+| System | Requests at once | Mean | Min–max | Runs | Files |
+|---|---|---|---|---|---|
+| HF static | 1 | 18.6 | 18.6–18.6 | 1 | baseline_hf_static_20261212-152409.json |
+| HF static | 2 | 27.4 | 27.4–27.4 | 1 | baseline_hf_static_20261212-153448.json |
+| HF static | 4 | 57.5 | 57.5–57.5 | 1 | baseline_hf_static_20261212-154009.json |
+| HF static | 8 | 109.7 | 109.7–109.7 | 1 | baseline_hf_static_20261212-154242.json |
+| HF static | 16 | 130.8 | 130.8–130.8 | 1 | baseline_hf_static_20261212-154446.json |
+| HF static | 32 | 238.3 | 238.3–238.3 | 1 | baseline_hf_static_20261212-154607.json |
+| HF static | 64 | 253.0 | 253.0–253.0 | 1 | baseline_hf_static_20261212-154723.json |
+| Engine | 1 | 17.4 | 17.4–17.4 | 1 | engine_20261212-151605.json |
+| Engine | 2 | 31.0 | 31.0–31.0 | 1 | engine_20261212-152907.json |
+| Engine | 4 | 60.9 | 60.9–60.9 | 1 | engine_20261212-153726.json |
+| Engine | 8 | 167.5 | 167.5–167.5 | 1 | engine_20261212-154112.json |
+| Engine | 16 | 239.1 | 239.1–239.1 | 1 | engine_20261212-154328.json |
+| Engine | 32 | 345.4 | 314.1–416.9 | 4 | engine_20261212-150245.json, engine_20261212-150454.json, engine_20261212-150656.json, engine_20261212-154519.json |
+| Engine | 64 | 526.0 | 526.0–526.0 | 1 | engine_20261212-154635.json |
